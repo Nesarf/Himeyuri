@@ -6184,16 +6184,23 @@ void hmyr_vm_free(hmyr_vm vm) {
   free(vm);
 }
 
+int hmyr_load_bytes(hmyr_vm vm, const unsigned char *bytes, size_t len) {
+  if (!vm || !bytes || len == 0) return 1;
+  g_机 = (Hmyr机器 *)vm;
+  g_failed = 0;
+  load_program((uint8_t *)bytes, len);
+  return 0;
+}
+
 int hmyr_load(hmyr_vm vm, const char *path) {
   size_t len = 0;
   uint8_t *bytes;
   if (!vm) return 1;
-  g_机 = (Hmyr机器 *)vm;
-  g_failed = 0;
   bytes = read_file(path, &len);
   if (!bytes) return 1;
-  load_program(bytes, len);
-  return 0;
+  /* 两条路只差「字节从哪来」：这一句把文件读成字节，再交给上面那一句。于是
+   * 「文件装载与字节装载同答案」不是一个要人去核的承诺，是同一个函数的两次调用。 */
+  return hmyr_load_bytes(vm, bytes, len);
 }
 
 int hmyr_call(hmyr_vm vm, const char *名字, double *数出) {

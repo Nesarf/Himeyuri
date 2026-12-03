@@ -20,6 +20,8 @@
 #ifndef HMYR_API_H
 #define HMYR_API_H
 
+#include <stddef.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -31,6 +33,19 @@ void    hmyr_vm_free(hmyr_vm vm);
 
 /* 载入一个 .hmoks。返回 0 表示成功。 */
 int hmyr_load(hmyr_vm vm, const char *path);
+
+/* 从内存载入：同一份字节，同一个答案。
+ *
+ * 这一句是安卓那条约束逼出来的（design/HOSTDOOR.txt 第九节，与 YunookA 那一侧的
+ * design/HOSTDOOR.txt 同一条判断）：一个 APK 里没有全局可执行路径，assets 是只读的，
+ * Intent 交进来的也是字节 —— 于是「字节从哪来」必须从这一层拿掉，只留下「字节」。
+ *
+ * 桌面上这一句的第一个用处是判据：同一份 .hmoks 走两条路，两次调用的返回必须相同。
+ * 而那条判据不需要一台安卓机器 —— 这是它值得先落地的理由。
+ *
+ * 两条路的差别只有「字节从哪来」：hmyr_load 把文件读成字节，再交给这一句。所以
+ * 「同答案」不是一个要人去核的承诺，是同一个函数的两次调用。 */
+int hmyr_load_bytes(hmyr_vm vm, const unsigned char *bytes, size_t len);
 
 /* 调一个具名函数。返回 0 成功、1 跑的时候出错、2 没有那个函数。
  * 数出 可以是 NULL（只要副作用、不要返回值的时候）。 */
