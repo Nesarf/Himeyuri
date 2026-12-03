@@ -80,6 +80,10 @@ writetext	test/write-text.test.mjs
 codefile	test/code-file.test.mjs
 cvm	test/c-vm.test.mjs
 baselib	test/baselib.test.mjs
+capsc	test/capabilities-c.test.mjs
+loadbytes	test/loadbytes.test.mjs
+sources	test/sources.test.mjs
+capsreport	test/caps-report.test.mjs
 threadscvm	test/threads-c-vm.test.mjs
 cli	test/cli.test.mjs
 arm	test/arm.test.mjs
