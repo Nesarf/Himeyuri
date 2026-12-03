@@ -100,6 +100,7 @@ const SUITES = [
   ["cvm", "test/c-vm.test.mjs", "SPEC M4 - a machine that is not JavaScript executes the same bytecode and prints the same thing (skipped when the host has no C compiler)"],
   ["baselib", "test/baselib.test.mjs", "BASELIB - the first C++ in the repository: the base library owes four things (allocation, UTF-16 strings, file read, exit) and no JavaScript semantics, and the judge proves it can go red (skipped when the host has no C++ compiler)"],
   ["capsc", "test/capabilities-c.test.mjs", "CAPABILITIES - the host surface written a second time: the C side of the file group against the JavaScript one, operation by operation, including the order of a directory listing, and the judge proves a reversed listing makes it go red (skipped when the host has no C compiler)"],
+  ["loadbytes", "test/loadbytes.test.mjs", "HOSTDOOR - the answer to the Android constraint, judged where it can be judged without Android: hmyr_load and hmyr_load_bytes reach the same answer on the same .hmoks (the path form now reads the file and hands the bytes to the byte form, so this is one implementation rather than two), and the byte form refuses a null vm, null bytes and a zero length instead of leaving a host with a half-loaded machine (skipped when the host has no C compiler)"],
   // 线程：两台字节码机都有了自己的实例。JS 那台 2026-10-25，C 那台次日 ——
   // C 那台靠的是线程局部的 g_机：一个线程一个 Hmyr机器，线程里编译、装载、跑，
   // 结果写成文本交回。板子那一支不编线程，thr_* 仍如实说没有。
