@@ -60,7 +60,7 @@ console.log("三、清单里每一个都还在盘上");
 console.log("四、第二节那张账与盘上对得上");
 // 口径与表共用：只数参与构建与验收的十三个目录。表里第二节开头写着这句话，判据照同一份清单走，
 // 所以两边不会各自漂 —— 上一版那张表就是口径与写法各一份，于是每一个数都偏小而没人发现。
-const DIRS = ["src", "tools", "test", "self", "lib", "kpb", "bench", "conformance", "vm", "port", "deps", "bin", "bootstrap", "baselib"];
+const DIRS = ["src", "tools", "test", "self", "lib", "kpb", "bench", "conformance", "vm", "port", "deps", "bin", "bootstrap", "baselib", "caps"];
 const 计 = new Map();
 const 记 = (key, top, n) => {
   if (!计.has(key)) 计.set(key, { files: 0, lines: 0, byTop: new Map() });
