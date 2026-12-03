@@ -12,9 +12,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <dirent.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#ifdef _WIN32
+/* _mkdir 住在 direct.h 里，不在 sys/stat.h —— 而 POSIX 那边 mkdir 就在 sys/stat.h。
+ * 一处名字不同，两行条件编译，理由写在这里而不是等到编不过再猜。 */
+#include <direct.h>
+#define 建一级目录(p) _mkdir(p)
+#else
+#define 建一级目录(p) mkdir((p), 0755)
+#endif
 
 /* --- 声明单：与 src/capabilities.mjs 的 声明 数组同一组名字 ---
  *
@@ -101,6 +110,46 @@ static int 是目录实现(const char *路径) {
    * 当同一件事，多一个错误码只让人多写一段。 */
   if (stat(路径, &st) != 0) return 0;
   return S_ISDIR(st.st_mode) ? 1 : 0;
+}
+
+/* 确保一个目录存在：缺哪一级就建哪一级。
+ *
+ * 递归是契约要求，不是顺手：JS 那侧的 ensureDir 是 mkdirSync(p, { recursive: true })，
+ * 而这一份的判据是「两台机器对同一批操作给出同一个答案」。只建一级会在
+ * 「a/b/c 而 a 还不存在」那一格上与 JS 分道扬镳，而那一格恰是最常见的用法 ——
+ * 第一次往一个还不存在的目录树里写东西。
+ *
+ * 两个方向要分清：已存在且是目录交回 1（成功，什么都没做）；已存在但是个文件交回 0
+ * —— 那不是「已经有了」，那是「建不出来」。
+ *
+ * 盘符那一段（D:）不能单独建：mkdir("D:") 会失败，而它本来也不是一个目录。 */
+static int 确保目录实现(const char *路径) {
+  char 缓冲[4096];
+  size_t 长, i;
+  struct stat st;
+
+  if (!路径 || !路径[0]) return 0;
+  长 = strlen(路径);
+  if (长 >= sizeof(缓冲)) return 0;
+  memcpy(缓冲, 路径, 长 + 1);
+
+  if (stat(缓冲, &st) == 0) return S_ISDIR(st.st_mode) ? 1 : 0;
+
+  for (i = 0; i <= 长; i++) {
+    int 段末 = (i == 长) || 缓冲[i] == '/' || 缓冲[i] == '\\';
+    char 存;
+    if (!段末 || i == 0) continue;
+    if (i == 2 && 缓冲[1] == ':') continue;
+    存 = 缓冲[i];
+    缓冲[i] = '\0';
+    if (缓冲[0] && 建一级目录(缓冲) != 0 && errno != EEXIST) {
+      缓冲[i] = 存;
+      return 0;
+    }
+    缓冲[i] = 存;
+  }
+
+  return (stat(路径, &st) == 0 && S_ISDIR(st.st_mode)) ? 1 : 0;
 }
 
 static long 写实现(const char *路径, const unsigned char *p, size_t n) {
@@ -227,19 +276,23 @@ static int 读行实现(const char *路径, long 起点, Hmyr行 *出) {
   return 1;
 }
 
+/* 指定初始化而不是位置：这一份现在十一个成员，而位置写法在插进新成员时是静默错位 ——
+ * 错位之后「释放」会调到「写」上去，那种错比编译不过贵得多。空实现那一份从一开始
+ * 就是这么写的，这一份 2026-12-04 补 确保目录 时改成同一个写法。 */
 static const Hmyr文件能力 桌面文件能力 = {
-  文件声明,
-  (int)(sizeof(文件声明) / sizeof(文件声明[0])),
-  读实现,
-  在实现,
-  是目录实现,
-  写实现,
-  写文实现,
-  列目录实现,
-  读行实现,
-  释放字节实现,
-  释放名册实现,
-  释放行实现,
+  .声明 = 文件声明,
+  .声明数 = (int)(sizeof(文件声明) / sizeof(文件声明[0])),
+  .读 = 读实现,
+  .在 = 在实现,
+  .是目录 = 是目录实现,
+  .确保目录 = 确保目录实现,
+  .写 = 写实现,
+  .写文 = 写文实现,
+  .列目录 = 列目录实现,
+  .读行 = 读行实现,
+  .释放字节 = 释放字节实现,
+  .释放名册 = 释放名册实现,
+  .释放行 = 释放行实现,
 };
 
 const Hmyr文件能力 *hmyr_默认文件能力(void) {
@@ -262,6 +315,7 @@ const Hmyr文件能力 *hmyr_默认文件能力(void) {
 static int 空读(const char *路径, Hmyr字节 *出) { (void)路径; (void)出; return 0; }
 static int 空在(const char *路径) { (void)路径; return 0; }
 static int 空是目录(const char *路径) { (void)路径; return 0; }
+static int 空确保目录(const char *路径) { (void)路径; return 0; }
 static long 空写(const char *路径, const unsigned char *p, size_t n) {
   (void)路径; (void)p; (void)n; return -1;
 }
@@ -282,6 +336,7 @@ static const Hmyr文件能力 空文件能力 = {
   .读 = 空读,
   .在 = 空在,
   .是目录 = 空是目录,
+  .确保目录 = 空确保目录,
   .写 = 空写,
   .写文 = 空写文,
   .列目录 = 空列目录,

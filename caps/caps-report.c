@@ -85,27 +85,29 @@ const Hmyr能力类 *hmyr_类表项(size_t i) {
  * 那条理由的落点：真会假会，报告不猜。
  */
 size_t hmyr_文件成员表(const Hmyr文件能力 *能力, Hmyr能力成员 *出, size_t 容量) {
-  if (!出 || 容量 < 7) return 0;
+  if (!出 || 容量 < 8) return 0;
   if (!能力) {
-    /* 没有能力：七格都在，只是每一格都是空的。这与「一份空能力」不同 ——
-     * 那一份七格都有函数。两种都要能报，所以这里不返回 0。 */
+    /* 没有能力：八格都在，只是每一格都是空的。这与「一份空能力」不同 ——
+     * 那一份八格都有函数。两种都要能报，所以这里不返回 0。 */
     出[0] = (Hmyr能力成员){ "file", "read", 0 };
     出[1] = (Hmyr能力成员){ "file", "exists", 0 };
     出[2] = (Hmyr能力成员){ "file", "isDir", 0 };
-    出[3] = (Hmyr能力成员){ "file", "write", 0 };
-    出[4] = (Hmyr能力成员){ "file", "writeText", 0 };
-    出[5] = (Hmyr能力成员){ "file", "listDir", 0 };
-    出[6] = (Hmyr能力成员){ "file", "readLine", 0 };
-    return 7;
+    出[3] = (Hmyr能力成员){ "file", "ensureDir", 0 };
+    出[4] = (Hmyr能力成员){ "file", "write", 0 };
+    出[5] = (Hmyr能力成员){ "file", "writeText", 0 };
+    出[6] = (Hmyr能力成员){ "file", "listDir", 0 };
+    出[7] = (Hmyr能力成员){ "file", "readLine", 0 };
+    return 8;
   }
   出[0] = (Hmyr能力成员){ "file", "read", 能力->读 ? 1 : 0 };
   出[1] = (Hmyr能力成员){ "file", "exists", 能力->在 ? 1 : 0 };
   出[2] = (Hmyr能力成员){ "file", "isDir", 能力->是目录 ? 1 : 0 };
-  出[3] = (Hmyr能力成员){ "file", "write", 能力->写 ? 1 : 0 };
-  出[4] = (Hmyr能力成员){ "file", "writeText", 能力->写文 ? 1 : 0 };
-  出[5] = (Hmyr能力成员){ "file", "listDir", 能力->列目录 ? 1 : 0 };
-  出[6] = (Hmyr能力成员){ "file", "readLine", 能力->读行 ? 1 : 0 };
-  return 7;
+  出[3] = (Hmyr能力成员){ "file", "ensureDir", 能力->确保目录 ? 1 : 0 };
+  出[4] = (Hmyr能力成员){ "file", "write", 能力->写 ? 1 : 0 };
+  出[5] = (Hmyr能力成员){ "file", "writeText", 能力->写文 ? 1 : 0 };
+  出[6] = (Hmyr能力成员){ "file", "listDir", 能力->列目录 ? 1 : 0 };
+  出[7] = (Hmyr能力成员){ "file", "readLine", 能力->读行 ? 1 : 0 };
+  return 8;
 }
 
 /* --- 查 ---------------------------------------------------------------- */
