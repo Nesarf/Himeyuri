@@ -38,12 +38,12 @@ static void 打报告(const char *前缀, const Hmyr能力报告 *报) {
 /* 一份自述：能力 + 它的七格成员。成员表放在栈上，报告算完就没用了 ——
  * 报告只记名字，不记成员表。 */
 typedef struct {
-  Hmyr能力成员 格[7];
+  Hmyr能力成员 格[8];
   Hmyr能力自述 自述;
 } 一份;
 
 static void 装一份(一份 *x, const Hmyr文件能力 *能力, const char *const *声明, size_t 声明数) {
-  size_t 数 = hmyr_文件成员表(能力, x->格, 7);
+  size_t 数 = hmyr_文件成员表(能力, x->格, 8);
   x->自述.声明 = 声明;
   x->自述.声明数 = 声明数;
   x->自述.成员 = x->格;
@@ -54,6 +54,7 @@ static void 装一份(一份 *x, const Hmyr文件能力 *能力, const char *con
 static int 人造读(const char *p, Hmyr字节 *出) { (void)p; (void)出; return 0; }
 static int 人造在(const char *p) { (void)p; return 0; }
 static int 人造是目录(const char *p) { (void)p; return 0; }
+static int 人造确保目录(const char *p) { (void)p; return 0; }
 static long 人造写(const char *p, const unsigned char *b, size_t n) { (void)p; (void)b; (void)n; return -1; }
 static long 人造写文(const char *p, const char *s, size_t n) { (void)p; (void)s; (void)n; return -1; }
 static int 人造列目录(const char *p, Hmyr名册 *出) { (void)p; (void)出; return 0; }
@@ -64,7 +65,7 @@ static void 人造释放行(Hmyr行 *r) { (void)r; }
 
 static const Hmyr文件能力 人造能力 = {
   .声明 = NULL, .声明数 = 0,
-  .读 = 人造读, .在 = 人造在, .是目录 = 人造是目录,
+  .读 = 人造读, .在 = 人造在, .是目录 = 人造是目录, .确保目录 = 人造确保目录,
   .写 = 人造写, .写文 = 人造写文, .列目录 = 人造列目录, .读行 = 人造读行,
   .释放字节 = 人造释放字节, .释放名册 = 人造释放名册, .释放行 = 人造释放行,
 };
@@ -72,7 +73,7 @@ static const Hmyr文件能力 人造能力 = {
 /* 过宣称：声明说 read_write（要 read 与 write 两格），而 写 那一格是 NULL。 */
 static const Hmyr文件能力 过宣称能力 = {
   .声明 = NULL, .声明数 = 0,
-  .读 = 人造读, .在 = 人造在, .是目录 = 人造是目录,
+  .读 = 人造读, .在 = 人造在, .是目录 = 人造是目录, .确保目录 = 人造确保目录,
   .写 = NULL, .写文 = 人造写文, .列目录 = 人造列目录, .读行 = 人造读行,
   .释放字节 = 人造释放字节, .释放名册 = 人造释放名册, .释放行 = 人造释放行,
 };
@@ -150,7 +151,7 @@ int main(void) {
     Hmyr字节 b;
     Hmyr名册 m;
     Hmyr行 行;
-    int 读回, 在回, 目回, 列回, 行回;
+    int 读回, 在回, 目回, 建回, 列回, 行回;
     long 写回, 文回;
 
     b.p = 哨兵目标; b.长 = 7;
@@ -160,6 +161,7 @@ int main(void) {
     读回 = 空->读("/x", &b);
     在回 = 空->在("/x");
     目回 = 空->是目录("/x");
+    建回 = 空->确保目录("/x");
     写回 = 空->写("/x", (const unsigned char *)"ab", 2);
     文回 = 空->写文("/x", "ab", 2);
     列回 = 空->列目录("/x", &m);
@@ -171,6 +173,7 @@ int main(void) {
     printf("guard_read=%d,%d\n", 读回, b.p == 哨兵目标 && b.长 == 7);
     printf("guard_exists=%d\n", 在回);
     printf("guard_isdir=%d\n", 目回);
+    printf("guard_mkdir=%d\n", 建回);
     printf("guard_write=%ld\n", 写回);
     printf("guard_writetext=%ld\n", 文回);
     printf("guard_listdir=%d,%d\n", 列回, m.项 == (char **)(void *)哨兵目标 && m.数 == 7);

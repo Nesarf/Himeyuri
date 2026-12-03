@@ -79,25 +79,25 @@ if (!有gcc) {
     const 答 = 解(跑.stdout);
     ok("探针跑完了", 跑.status === 0 && 答.done === "1", JSON.stringify(答).slice(0, 200));
 
-    console.log("二、桌面那份：两件齐、一件缺（缺的那件是这一侧真的没有的）");
-    ok("说会两件", 取表(答, "desk", "class").length === 2, JSON.stringify(取表(答, "desk", "class")));
+    console.log("二、桌面那份：三件齐、一件不缺（目录那一件是 2026-12-04 补齐 ensureDir 之后成立的）");
+    ok("说会三件", 取表(答, "desk", "class").length === 3, JSON.stringify(取表(答, "desk", "class")));
     ok("读写那一件算会了", 取表(答, "desk", "class").includes("io.file.read_write"), JSON.stringify(取表(答, "desk", "class")));
     ok("存在那一件算会了", 取表(答, "desk", "class").includes("io.file.exists"), JSON.stringify(取表(答, "desk", "class")));
-    ok("目录那一件进了缺（这一侧没有 ensureDir，声明里有它 —— 过宣称）",
-      取表(答, "desk", "miss").includes("io.file.directories"),
-      JSON.stringify(取表(答, "desk", "miss")));
-    ok("缺的一件不多不少正好一件", 取表(答, "desk", "miss").length === 1, JSON.stringify(取表(答, "desk", "miss")));
+    ok("目录那一件算会了（声明与动作第一次对齐）",
+      取表(答, "desk", "class").includes("io.file.directories"),
+      JSON.stringify(取表(答, "desk", "class")));
+    ok("缺的零件", 取表(答, "desk", "miss").length === 0, JSON.stringify(取表(答, "desk", "miss")));
 
     console.log("三、空那份不靠猜：七格都有函数，报告仍然说它什么都不会");
     ok("声明是空的", 答.empty_decl_n === "0", "empty_decl_n=" + 答.empty_decl_n);
-    ok("七格成员都在（所以靠「有没有那个函数」去猜一定会猜错）",
-      答.empty_members_present === "7" && 答.empty_members_n === "7",
+    ok("八格成员都在（所以靠「有没有那个函数」去猜一定会猜错）",
+      答.empty_members_present === "8" && 答.empty_members_n === "8",
       "present=" + 答.empty_members_present + " n=" + 答.empty_members_n);
     ok("报告说它会零类", 取表(答, "empty", "class").length === 0, JSON.stringify(取表(答, "empty", "class")));
     ok("报告说它缺零件（声明空不是缺声明）", 取表(答, "empty", "miss").length === 0, JSON.stringify(取表(答, "empty", "miss")));
 
     console.log("四、人造那份（成员全齐、指向真的实现，声明空）同样两个栏都空");
-    ok("七格成员都在", 答.crafted_members_present === "7", "present=" + 答.crafted_members_present);
+    ok("八格成员都在", 答.crafted_members_present === "8", "present=" + 答.crafted_members_present);
     ok("报告说它会零类", 取表(答, "crafted", "class").length === 0, JSON.stringify(取表(答, "crafted", "class")));
     ok("报告说它缺零件", 取表(答, "crafted", "miss").length === 0, JSON.stringify(取表(答, "crafted", "miss")));
 
@@ -114,6 +114,7 @@ if (!有gcc) {
     ok("读被拒，且出参没动", 答.guard_read === "0,1", "guard_read=" + 答.guard_read);
     ok("存在被拒", 答.guard_exists === "0", "guard_exists=" + 答.guard_exists);
     ok("是目录被拒", 答.guard_isdir === "0", "guard_isdir=" + 答.guard_isdir);
+    ok("确保目录被拒（一份空能力不能声称建得出目录）", 答.guard_mkdir === "0", "guard_mkdir=" + 答.guard_mkdir);
     ok("写交回 -1（不是 0 —— 0 是一个合法的写入字节数）", 答.guard_write === "-1", "guard_write=" + 答.guard_write);
     ok("写文交回 -1", 答.guard_writetext === "-1", "guard_writetext=" + 答.guard_writetext);
     ok("列目录被拒，且出参没动", 答.guard_listdir === "0,1", "guard_listdir=" + 答.guard_listdir);
