@@ -84,6 +84,17 @@ const JS侧 = () => {
   出.readback_text = hex(f.read(path.join(夹具, "js-out.txt")));
   出.list = f.listDir(path.join(夹具, "dir1")).join(",");
   出.list_count = String(f.listDir(path.join(夹具, "dir1")).length);
+  // ensureDir：契约要求递归（JS 那边是 mkdirSync(p, {recursive:true})），而 C 侧
+  // 2026-12-04 才补上这一格。四问与探针一一对应，其中「再来一次」与「拿文件当目录」
+  // 各是一条合同条文，不是顺带的边角。
+  {
+    const 深 = path.join(夹具, "out", "deep", "nested");
+    const 试 = (p) => { try { f.ensureDir(p); return "1"; } catch { return "0"; } };
+    出.mkdir_deep = 试(深);
+    出.mkdir_deep_isdir = f.isDir(深) ? "1" : "0";
+    出.mkdir_again = 试(深);
+    出.mkdir_over_file = 试(path.join(夹具, "hi.txt"));
+  }
   {
     let 起 = 0, 第 = 0;
     while (起 >= 0 && 第 < 8) {
@@ -154,6 +165,15 @@ if (!有gcc) {
       "C=" + C侧.list + " · JS=" + J.list);
     ok("列目录的个数一致", C侧.list_count === J.list_count,
       "C=" + C侧.list_count + " · JS=" + J.list_count);
+
+    for (const 键 of ["mkdir_deep", "mkdir_deep_isdir", "mkdir_again", "mkdir_over_file"]) {
+      ok(键 + " 两边一致", C侧[键] === String(J[键]),
+        "C=" + C侧[键] + " · JS=" + String(J[键]));
+    }
+    // 光「两边一致」不够：两边都不建也一致。这一条要的是那三层真的落了地。
+    ok("三层路径真的建出来了（最里层两台机器都说是个目录）",
+      C侧.mkdir_deep_isdir === "1" && J.mkdir_deep_isdir === "1",
+      "C=" + C侧.mkdir_deep_isdir + " · JS=" + J.mkdir_deep_isdir);
 
     for (const 键 of ["line0", "line1", "line2", "empty", "trail0", "trail1"]) {
       ok(键 + " 两边一致", C侧[键] === String(J[键]),

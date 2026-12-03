@@ -183,7 +183,21 @@ export const 本机能力 = (options = {}) => ({
     },
     // 建目录不让它失败：已经在就算了。这一条与「写」分开，因为「准备一个地方」
     // 与「往里写东西」是两件事，而契约里只有后者要求 file 效果。
-    ensureDir: (p) => { try { fs.mkdirSync(p, { recursive: true }); } catch (err) { /* 已经在就算了 */ } },
+    // recursive 对「已存在的目录」本来就返回成功，所以能进到 catch 的都是真失败：
+    // 路径上是个文件（ENOTDIR / EEXIST）、权限、盘满。原来这里一律吞掉，于是
+    // 「建不出来」与「已经有了」对调用方是同一个答案 —— 而前者要到后面写文件那一步
+    // 才现形，那时错因已经指向别处。2026-12-04 的 capsc 判据把这一格抓了出来：
+    // C 侧交回 0，这一侧交回「成功」。
+    ensureDir: (p) => {
+      try {
+        fs.mkdirSync(p, { recursive: true });
+      } catch (err) {
+        // 老 Node 或某些文件系统对「递归建一个已经存在的目录」会抛 EEXIST；
+        // 只有那种才当成功，其余照原样交出去。
+        if (err && err.code === "EEXIST" && fs.existsSync(p) && fs.statSync(p).isDirectory()) return;
+        throw err;
+      }
+    },
     // 删一个文件，删不掉就算了：调用方在收尾，而收尾失败不该变成一条诊断。
     remove: (p) => { try { fs.unlinkSync(p); } catch (err) { /* 没有就算了 */ } },
     // 一个写出口：开着、写多段、最后关掉。write 一次写整份 buffer，适合「一次算完再落盘」；
