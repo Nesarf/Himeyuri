@@ -304,7 +304,10 @@ export const 本机能力 = (options = {}) => ({
 // 于是推断会把一份空能力报成什么都会。类由能力对象自己声明，而这里只做两件事 ——
 // 把声明换算成类名，以及检查「声明了但成员不在」的那部分。后者是过宣称的守卫：
 // 说了自己会做而做不到，比什么都别说糟。
-const 类表 = {
+// 导出给判据用：caps/caps-report.c 里有一张同样的表，而两份实现各写一份不算重复，
+// 写了却不对照才是。test/caps-report.test.mjs 第六节逐条比这两张表 —— 这一行是那条
+// 判据的入口。表本身仍然是报告唯一的知识来源，导出不改变这一点。
+export const 类表 = {
   "io.file.read_write": [["file", "read"], ["file", "write"]],
   "io.file.exists": [["file", "exists"]],
   "io.file.directories": [["file", "ensureDir"], ["file", "listDir"], ["file", "isDir"]],
