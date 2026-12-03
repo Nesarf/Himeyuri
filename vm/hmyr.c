@@ -72,6 +72,8 @@
 #include <stdint.h>
 #include <math.h>
 #include <time.h>
+/* 装载期的越界要交回给调用者，而不是 exit —— 理由在 need 那里。 */
+#include <setjmp.h>
 #ifdef _WIN32
 #include <windows.h>
 #include <io.h>
@@ -1489,8 +1491,29 @@ typedef struct {
   size_t at;
 } Reader;
 
+/* 装载期的越界：交回给调用者，而不是让进程死掉。
+ *
+ * 为什么改（2026-12-03）：hmyr-api.h 承诺「载入失败」用返回值区分，而这里原来
+ * 是 exit(2)。于是「宿主交进来一段截断的字节」这条最普通的事，表现是**整个宿主
+ * 进程消失** —— 一个安卓应用上就是「Activity 被系统杀掉」，在桌面上它连一个可判
+ * 的返回码都没有。四个句子的接口在这里断了一句。
+ *
+ * 守 关着的时候仍然 exit(2)：那是命令行那条路（run_bytecode），对一个拿着坏文件
+ * 敲命令的人来说，退出码 2 就是他要的答案，而「返回 1 然后假装什么都没发生」不是。
+ * 只有走 API 的那两条（hmyr_load / hmyr_load_bytes）才把越界变成返回值。
+ *
+ * 线程局部：装载可以发生在不同线程里（线程那一组能力会开新线程跑源码），
+ * 而一个共享的 jmp_buf 会让两个线程互相把对方跳到别处去。 */
+static 线程局部 jmp_buf g_装载跳;
+static 线程局部 int g_装载守 = 0;
+
 static void need(Reader *r, size_t n) {
   if (r->at + n > r->len) {
+    if (g_装载守) {
+      /* 不在这里清 g_装载守：longjmp 回来之后由 hmyr_load_bytes 清，
+       * 中间那一段落里它必须还开着，否则下一次越界又会 exit。 */
+      longjmp(g_装载跳, 1);
+    }
     fprintf(stderr, "hmyr: the file ends in the middle of something (offset %llu)\n",
             (unsigned long long)r->at);
     exit(2);
@@ -6188,7 +6211,17 @@ int hmyr_load_bytes(hmyr_vm vm, const unsigned char *bytes, size_t len) {
   if (!vm || !bytes || len == 0) return 1;
   g_机 = (Hmyr机器 *)vm;
   g_failed = 0;
+  /* 装载期的越界在这里兜住：交回 1，而不是让宿主进程消失。
+   *
+   * setjmp 之前先把 守 打开，longjmp 之后第一件事是把它关掉 —— 少这一步，
+   * 下一次装载会把同一台机器再跳一次，而那时调用栈已经不是这个函数的了。 */
+  g_装载守 = 1;
+  if (setjmp(g_装载跳) != 0) {
+    g_装载守 = 0;
+    return 1;
+  }
   load_program((uint8_t *)bytes, len);
+  g_装载守 = 0;
   return 0;
 }
 
