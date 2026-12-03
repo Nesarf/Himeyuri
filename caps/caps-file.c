@@ -245,3 +245,52 @@ static const Hmyr文件能力 桌面文件能力 = {
 const Hmyr文件能力 *hmyr_默认文件能力(void) {
   return &桌面文件能力;
 }
+
+/* --- 空实现：一份什么都不做的文件能力 --------------------------------
+ *
+ * 为什么这不是「占位」，而是一种真的实现：安卓上七组能力里有三组要动，其中一组
+ * 整个空掉（Yunooka 的 design/HOSTDOOR.txt 第九节，terminal 那一组）。把「空」
+ * 写成十个真实的函数而不是十个 NULL，是为了让两件事分得开 —— 「这一格没有」与
+ * 「这一格有，但它不做」。报告只认前者（成员在不在），而行为只认后者（一调就拒）。
+ *
+ * 每一格都**不动出参**。这不是洁癖：一个「拒了但顺手写了点什么」的空实现，
+ * 会让调用方在错误之后拿到一块半写的东西，而那比什么都没有更难查。判据
+ * （test/caps-report.test.mjs 第五节）先填哨兵再调，调完要求哨兵原样。
+ *
+ * 用指定初始化而不是位置：位置写法在字段增删时是静默错位，而这里十格里有三格是
+ * 释放 —— 错位之后「释放」会调到「写」上去，那种错比编译不过贵得多。 */
+static int 空读(const char *路径, Hmyr字节 *出) { (void)路径; (void)出; return 0; }
+static int 空在(const char *路径) { (void)路径; return 0; }
+static int 空是目录(const char *路径) { (void)路径; return 0; }
+static long 空写(const char *路径, const unsigned char *p, size_t n) {
+  (void)路径; (void)p; (void)n; return -1;
+}
+static long 空写文(const char *路径, const char *s, size_t n) {
+  (void)路径; (void)s; (void)n; return -1;
+}
+static int 空列目录(const char *路径, Hmyr名册 *出) { (void)路径; (void)出; return 0; }
+static int 空读行(const char *路径, long 起点, Hmyr行 *出) {
+  (void)路径; (void)起点; (void)出; return 0;
+}
+static void 空释放字节(Hmyr字节 *b) { (void)b; }
+static void 空释放名册(Hmyr名册 *m) { (void)m; }
+static void 空释放行(Hmyr行 *行) { (void)行; }
+
+static const Hmyr文件能力 空文件能力 = {
+  .声明 = NULL,
+  .声明数 = 0,
+  .读 = 空读,
+  .在 = 空在,
+  .是目录 = 空是目录,
+  .写 = 空写,
+  .写文 = 空写文,
+  .列目录 = 空列目录,
+  .读行 = 空读行,
+  .释放字节 = 空释放字节,
+  .释放名册 = 空释放名册,
+  .释放行 = 空释放行,
+};
+
+const Hmyr文件能力 *hmyr_空文件能力(void) {
+  return &空文件能力;
+}
