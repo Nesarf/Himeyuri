@@ -96,6 +96,42 @@ for (const [label, key] of Object.entries({ "JS（.mjs）": "mjs", "HMYR（.hmoc
   ok(label + " 的行数在表的一成以内", 差 <= 0.10, "表 " + 表值.lines + " / 盘上 " + 实.lines + "，差 " + Math.round(差 * 100) + "%");
 }
 
+// 五、每一张账的分项加起来要等于它的总量。
+//
+// 这一条是补的，理由是一次真实的漏账：caps/ 那两件 C 进来时，表里第二节的总量从
+// 7,579 改成了 7,992，而分项那三行没动 —— 于是 vm 6,780 加 port 756 加 test 43
+// 只有 7,579，比它自己上面那行少 413。上面第四节只对总量，所以这个错一句话都不说。
+// JS 那边是另一种漂法：测试与工具各加了几个文件，总量与分项各手动改了一次，两边
+// 差三件二百行，同样没人说话。
+//
+// 件数精确，因为它仍然是结构（加一个测试文件就是一件）；行数给一成，与上面同一个
+// 理由。没有分项的语言（Python 只有一行）跳过 —— 没有分项可查，不是漏查。
+console.log("五、每张账的分项加起来等于它的总量");
+{
+  const 段 = [];
+  let 当前 = null;
+  for (const line of fs.readFileSync(LIST, "utf8").split("\n")) {
+    const 头 = line.match(/^ {2,6}(JS（\.mjs）|HMYR（\.hmoca）|C\+\+（\.cpp）|C|Python)\s+(\d+) 个文件\s+([\d,]+) 行/);
+    if (头) {
+      当前 = { 名: 头[1], files: Number(头[2]), lines: Number(头[3].split(",").join("")), 件: 0, 行: 0, 项: 0 };
+      段.push(当前);
+      continue;
+    }
+    const 分 = line.match(/^ {6}(\S+)\s+(\d+)\s+([\d,]+)/);
+    if (分 && 当前) {
+      当前.件 += Number(分[2]);
+      当前.行 += Number(分[3].split(",").join(""));
+      当前.项 += 1;
+    }
+  }
+  for (const g of 段) {
+    if (g.项 === 0) continue;
+    ok(g.名 + " 的分项件数加起来等于总量", g.件 === g.files, "分项 " + g.件 + " / 总量 " + g.files + "（" + g.项 + " 项）");
+    const 偏 = g.lines ? Math.abs(g.行 - g.lines) / g.lines : 1;
+    ok(g.名 + " 的分项行数在总量的一成以内", 偏 <= 0.10, "分项 " + g.行 + " / 总量 " + g.lines + "，差 " + Math.round(偏 * 100) + "%");
+  }
+}
+
 // 三条主张，是这张表存在的理由。数字会变，主张不该悄悄变弱 —— 上一版的账偏小 8%，
 // 而「HMYR 是 C 的三倍」那句话在那 8% 里其实已经站不住了。
 const 行数 = (key, top) => {
