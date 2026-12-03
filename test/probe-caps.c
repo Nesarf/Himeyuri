@@ -70,6 +70,27 @@ int main(int argc, char **argv) {
   printf("exists_dir=%d\n", c->在(路径));
   printf("isdir_dir=%d\n", c->是目录(路径));
 
+  /* --- 确保目录：递归是契约要求，不是这一侧顺手 ---
+   *
+   * 三层，前两层都不存在。JS 那侧的 ensureDir 是 fs.mkdirSync(p, { recursive: true })，
+   * 所以两台机器都该建得出来；只建一级的实现会在这一格上分道扬镳，而这一格正是
+   * 「第一次往一个还不存在的目录树里写东西」那个最常见的用法。
+   *
+   * 三问都要问，因为它们各自是一条合同条文：
+   *   mkdir_deep        三层全缺时建得出来
+   *   mkdir_deep_isdir  建完之后它确实是个目录
+   *   mkdir_again       再来一次交回 1（已存在是成功，不是错误）
+   *   mkdir_over_file   拿一个文件当目录 → 0（那是「建不出来」，不是「已经有了」） */
+  {
+    char 深[路长];
+    snprintf(深, 路长, "%s/out/deep/nested", 目录);
+    printf("mkdir_deep=%d\n", c->确保目录(深));
+    printf("mkdir_deep_isdir=%d\n", c->是目录(深));
+    printf("mkdir_again=%d\n", c->确保目录(深));
+    拼(路径, 目录, "hi.txt");
+    printf("mkdir_over_file=%d\n", c->确保目录(路径));
+  }
+
   /* --- 写 / 写文，各读回来一次 --- */
   拼(路径, 目录, "out.bin");
   {
