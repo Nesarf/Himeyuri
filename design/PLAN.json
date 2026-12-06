@@ -378,6 +378,41 @@
     ],
     "borrowed": []
   },
+  "languagePlan": {
+    "core": {
+      "language": "c",
+      "root": "vm/",
+      "why": "核心是字节码机器，不是宿主实现。vm/hmyr.c 的 20,913 行不实现 JS 语义（SELFRUN.txt 第 90-92 行），值、栈、错误都是自己的，而且它已经能跑自举层（BOARD.txt 第 713 行）。src/ 那 10,677 行 JS 是同一件事的第一份实现，迁移写在 host-c-java 那一条里。op=map 现在会报 declared c, measured js —— 这一句不是写错了，它说的正是迁移还没走完"
+    },
+    "scaffold": {
+      "language": "hmoca",
+      "root": "test/",
+      "why": "判据的归宿是 HMYR 自己。判据的独立性靠它同时跑在三台机器上，不靠换第四种语言来写。现在 test/ 是两百多份 .mjs、28,459 行 JS，占全仓 28%，是 js 份额偏高的那个主因；迁到 hmoca 之后，同一份判据才能同时驱动 JS、C、self 这三台，也就才配得上「同一份源码、三台机器、同一个答案」那一句"
+    },
+    "specialised": [
+      {
+        "language": "asm",
+        "root": "port/",
+        "why": "裸机入口与启动代码，189 行 .s，只在这一层存在，不做第二份实现"
+      },
+      {
+        "language": "linker",
+        "root": "port/",
+        "why": "链接期与分散加载：三份 .ld 加一份 .sct，位置记在 LANGS.txt 第 108 行那一格"
+      }
+    ],
+    "rejected": [
+      {
+        "language": "java",
+        "why": "一行都还没有，也不该凭偏好先占位置。它对应 CAPABILITIES.txt 六组里的哪一组，要量出来再定。与 LANGS.txt 第 190-204 行记的 Java 那一条同源：没选的理由是它的好处落在别处，不是它不好"
+      },
+      {
+        "language": "go",
+        "why": "理由同上。另有一条要写准：Go 是 GC 语言而这一侧是手动管理，让 Go 接管 src/ 就得先证明它在宿主口那六组上比 C++ 省事，而基础库那块地（base-lib 那一条）已经给了 C++"
+      }
+    ],
+    "note": "决定，不是描述。mim 读三个槽：core 是这门语言本身，scaffold 是判据，specialised 是只有另一门语言才做得了的那一块。第四层没有槽 —— 工具链（tools/ 的 9,092 行 JS）既不进核心也不进判据，它跑在开发机上、不进任何发行产物，所以记在这句话里而不是记进上面任何一格。一次完整的分层还要算上 self/ 那 63 份 .hmoca（bootstrap 那一条）：它既是实现的中层，也是自举的证据，两个身份都不该让位给另一个。"
+  },
   "sections": [
     "structure",
     "units",
