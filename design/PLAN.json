@@ -404,6 +404,7 @@
       },
       {
         "language": "linker",
+        "kind": "tool",
         "root": "port/",
         "why": "链接期与分散加载：三份 .ld 加一份 .sct，位置记在 LANGS.txt 第 108 行那一格"
       }
