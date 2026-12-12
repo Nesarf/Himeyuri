@@ -9,3 +9,6 @@ password.txt
 # loader-swap 的临时副本：每次跑完它会自己删，但跑到一半时别让 git 收进来
 swap/
 port/build/
+
+# 测试缓存：里面记的是产生它的那台机器的临时路径，每跑一次就变一次
+.cache/
