@@ -1,11 +1,12 @@
 // 宿主运行时第一块的判据：Rust 那台对同一份指令与 JS 的虚拟机给出同一个答案。
 //
 // 这一份是 design/RUSTHOST.txt 第一条判据的最先一小格：同一份程序，两台机器对答案。
-// 范围是数值子集：值只有 空 / 布尔 / 数，指令是 常量、取、存、弃、负、加、减、乘、除、
-// 布尔、跳、假跳、真跳、返回，外加数值比较六条。
 //
-// 五节：一、wasm 产物与导出；二、同一批程序两台机器同一个答案；三、除零两台都停；
-// 四、反向：不认的操作码交回错码，不是 0；五、cargo 在的话从源码重编一遍。
+// 第一节之后是数值子集，第二节后半起是带堆的那一版：串（UTF-16 码元）、元组、记录，
+// 以及标记清扫的 GC（阈值由 set_threshold 压低，跑一个循环看 gc_runs 有没有动）。
+//
+// 六节：一、wasm 产物与导出；二、同一批程序两台机器同一个答案；三、除零两台都停；
+// 四、反向：不认的操作码交回错码 6；五、GC 会动；六、cargo 在的话从源码重编一遍。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,36 +26,63 @@ const ok = (label, condition, detail = "") => {
 const 码表 = {
   常量: 0, 取: 1, 存: 2, 弃: 3, 负: 4, 加: 5, 减: 6, 乘: 7, 除: 8, 布尔: 9,
   跳: 10, 假跳: 11, 真跳: 12, 返回: 13, 等: 14, 不等: 15, 小: 16, 大: 17, 小等: 18, 大等: 19,
+  常量串: 20, 组: 21, 索引: 22, 字段: 23, 记录: 24,
 };
 
 console.log("一、wasm 产物与导出");
 ok("rust/hmyr-host/hmyr_host.wasm 在盘上", fs.existsSync(WASM), WASM);
 const 模块 = new WebAssembly.Module(fs.readFileSync(WASM));
 const 导出 = new WebAssembly.Instance(模块).exports;
-ok("导出 alloc_words / alloc_out / run",
-   typeof 导出.alloc_words === "function" && typeof 导出.alloc_out === "function" && typeof 导出.run === "function",
+ok("导出 alloc_words / alloc_out / run / set_threshold / gc_runs",
+   ["alloc_words", "alloc_out", "run", "set_threshold", "gc_runs"].every((k) => typeof 导出[k] === "function"),
    Object.keys(导出).join(" "));
 
 const 编 = (指令们, 槽数) => {
-  const n = 指令们.length * 5;
-  const ptr = 导出.alloc_words(n);
-  const 视 = new Uint32Array(导出.memory.buffer, ptr, n);
-  let at = 0;
+  const 字 = [];
+  const 串 = [];
+  const 放串 = (s) => {
+    const off = 串.length;
+    for (let i = 0; i < s.length; i++) 串.push(s.charCodeAt(i));
+    return off;
+  };
+  const 推 = (op, a = 0, b = 0, val = undefined) => {
+    const 位 = new DataView(new ArrayBuffer(8));
+    if (val !== undefined) 位.setFloat64(0, val, true);
+    字.push(码表[op], a, b, 位.getUint32(0, true), 位.getUint32(4, true));
+  };
   for (const it of 指令们) {
     const op = it[0];
-    const 位 = new DataView(new ArrayBuffer(8));
-    if (op === "常量") 位.setFloat64(0, it[1], true);
-    视[at++] = 码表[op];
-    视[at++] = op === "常量" ? 0 : (it[1] ?? 0);
-    视[at++] = op === "存" && it[2] === true ? 1 : 0;
-    视[at++] = 位.getUint32(0, true);
-    视[at++] = 位.getUint32(4, true);
+    if (op === "常量") 推("常量", 0, 0, it[1]);
+    else if (op === "常量串") { const off = 放串(it[1]); 推("常量串", off, it[1].length); }
+    else if (op === "字段") { const off = 放串(it[1]); 推("字段", off, it[1].length); }
+    else if (op === "记录") {
+      const 名 = it[1];
+      const start = 串.length;
+      for (const nm of 名) {
+        串.push(nm.length);
+        for (let i = 0; i < nm.length; i++) 串.push(nm.charCodeAt(i));
+      }
+      推("记录", start, 名.length);
+    }
+    else if (op === "存") 推("存", it[1], it[2] === true ? 1 : 0);
+    else if (op === "取" || op === "跳" || op === "假跳" || op === "真跳") 推(op, it[1]);
+    else if (op === "组") 推("组", it[1]);
+    else 推(op, 0, 0);
   }
+
+  const n = 字.length;
+  const ptr = 导出.alloc_words(n);
+  const slen = 串.length;
+  const sptr = slen > 0 ? 导出.alloc_words((slen + 1) >> 1) : 0;
+  const 视 = new Uint32Array(导出.memory.buffer, ptr, n);
+  视.set(字);
+  if (slen > 0) new Uint16Array(导出.memory.buffer, sptr, slen).set(串);
   const out = 导出.alloc_out();
-  const st = 导出.run(ptr, n, 槽数, out);
+  const st = 导出.run(ptr, n, 槽数, sptr, slen, out);
   let 值 = null;
   if (st === 0) 值 = new Float64Array(导出.memory.buffer, out, 1)[0];
   导出.free_words(ptr, n);
+  if (slen > 0) 导出.free_words(sptr, (slen + 1) >> 1);
   导出.free_out(out);
   return { st, 值 };
 };
@@ -62,7 +90,10 @@ const 编 = (指令们, 槽数) => {
 const JS码 = (指令们) => 指令们.map((it) => {
   const op = it[0];
   if (op === "常量") return { op, a: it[1] };
-  if (op === "存取") return {};
+  if (op === "常量串") return { op: "常量", a: it[1] };
+  if (op === "字段") return { op: "字段", a: it[1] };
+  if (op === "记录") return { op: "记录", a: it[1] };
+  if (op === "组") return { op: "组", a: it[1] };
   if (op === "存") return { op, a: it[1], b: it[2] === true };
   if (["取", "跳", "假跳", "真跳"].includes(op)) return { op, a: it[1] };
   return { op };
@@ -94,6 +125,19 @@ console.log("二、两台机器对同一批程序给同一个答案");
     { 名: "比较后跳：3 < 2 是假，走另一边 = 200", 槽: 1, 码: [
       ["常量", 3], ["常量", 2], ["小"], ["假跳", 6], ["常量", 100], ["返回"], ["常量", 200], ["返回"],
     ] },
+    { 名: "元组：[10, 20, 30] 取第 1 个 = 20", 槽: 1, 码: [
+      ["常量", 10], ["常量", 20], ["常量", 30], ["组", 3], ["常量", 1], ["索引"], ["返回"],
+    ] },
+    { 名: "记录：{a: 5, b: 7} 取字段 b = 7", 槽: 1, 码: [
+      ["常量", 5], ["常量", 7], ["记录", ["a", "b"]], ["字段", "b"], ["返回"],
+    ] },
+    { 名: "元组相加：[1, 2] + [3] 取第 2 个 = 3", 槽: 1, 码: [
+      ["常量", 1], ["常量", 2], ["组", 2], ["常量", 3], ["组", 1], ["加"], ["常量", 2], ["索引"], ["返回"],
+    ] },
+    { 名: "串取码元得一位串，与 \"B\" 相等：\"AB\"[1] === \"B\" → 111", 槽: 1, 码: [
+      ["常量串", "AB"], ["常量", 1], ["索引"], ["常量串", "B"], ["等"], ["布尔"], ["假跳", 9],
+      ["常量", 111], ["返回"], ["常量", 222], ["返回"],
+    ] },
   ];
   for (const t of 套) {
     const r = 编(t.码, t.槽);
@@ -119,13 +163,31 @@ console.log("四、反向：不认的操作码交回错码 6");
   const 视 = new Uint32Array(导出.memory.buffer, ptr, 5);
   视[0] = 99;
   const out = 导出.alloc_out();
-  const st = 导出.run(ptr, 5, 1, out);
+  const st = 导出.run(ptr, 5, 1, 0, 0, out);
   ok("不认的操作码不是 0", st === 6, "st=" + st);
   导出.free_words(ptr, 5);
   导出.free_out(out);
 }
 
-console.log("五、cargo 在的话从源码重编一遍");
+console.log("五、GC 会动：把阈值压低，跑一个造元组的循环");
+{
+  导出.set_threshold(64);
+  const 前 = 导出.gc_runs();
+  const 码 = [
+    ["常量", 200], ["存", 0, true],
+    ["取", 0], ["假跳", 12],
+    ["常量", 1], ["组", 1], ["弃"],
+    ["取", 0], ["常量", 1], ["减"], ["存", 0, true], ["跳", 2],
+    ["常量", 7], ["返回"],
+  ];
+  const r = 编(码, 1);
+  const 后 = 导出.gc_runs();
+  ok("循环跑完、答案对（7）", r.st === 0 && r.值 === 7, JSON.stringify(r));
+  ok("GC 至少跑过一次", 后 > 前, 前 + " -> " + 后);
+  导出.set_threshold(65536);
+}
+
+console.log("六、cargo 在的话从源码重编一遍");
 {
   const 有cargo = (() => {
     try { return spawnSync("cargo", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
