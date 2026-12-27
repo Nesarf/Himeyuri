@@ -5,6 +5,9 @@
 
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
+mod decimal;
+use decimal::{数成文, 文本成数};
+
 static 收集次数: AtomicU32 = AtomicU32::new(0);
 static 阈值: AtomicU32 = AtomicU32::new(65536);
 static 最大步数: AtomicU64 = AtomicU64::new(5_000_000);
@@ -1034,6 +1037,44 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
 }
 
 /* ---------- 给 JS 那一侧的入口（wasm） ---------- */
+
+/// 双精度 → 最短十进制文（UTF-16）。lo/hi 是位模式的两半。
+/// 交回长度；out 装不下交回 -1。
+#[no_mangle]
+pub extern "C" fn format_number(lo: u32, hi: u32, out: *mut u16, cap: u32) -> i32 {
+    let x = f64::from_bits(((hi as u64) << 32) | (lo as u64));
+    let 串 = 数成文(x);
+    if 串.len() > cap as usize {
+        return -1;
+    }
+    if !out.is_null() && !串.is_empty() {
+        unsafe {
+            std::ptr::copy_nonoverlapping(串.as_ptr(), out, 串.len());
+        }
+    }
+    串.len() as i32
+}
+
+/// UTF-16 码元 → 双精度。0 成功（out 里是值），1 认不出。
+#[no_mangle]
+pub extern "C" fn parse_number(ptr: *const u16, len: u32, out: *mut f64) -> i32 {
+    let 单元: &[u16] = if len == 0 || ptr.is_null() {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(ptr, len as usize) }
+    };
+    match 文本成数(单元) {
+        Some(x) => {
+            if !out.is_null() {
+                unsafe {
+                    *out = x;
+                }
+            }
+            0
+        }
+        None => 1,
+    }
+}
 
 #[no_mangle]
 pub extern "C" fn alloc_words(n: u32) -> *mut u32 {
