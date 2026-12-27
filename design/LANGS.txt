@@ -231,7 +231,7 @@
   判据（tools/check-langs.mjs）要求三件事：每个文件在表里，层名合法，以及
   每个 core 都排到了某一批（批号写在层名后面；tool 不排批）。
 
-  ・adapter.mjs core 3
+  ・adapter.mjs core 不迁
   ・bits.mjs core 1
   ・bytecode.mjs core 不迁
   ・capabilities.mjs core 不迁
@@ -240,26 +240,26 @@
   ・decimal.mjs core 不迁
   ・diagnostics.mjs core 不迁
   ・embed.mjs tool
-  ・eval.mjs core 3
+  ・eval.mjs core 不迁
   ・expand.mjs core 不迁
   ・f64.mjs core 不迁
   ・format.mjs tool
   ・ittgn.mjs tool
-  ・lexer.mjs core 2
+  ・lexer.mjs core 不迁
   ・loader-checks.mjs core 不迁
-  ・loader-self.mjs core 3
-  ・loader.mjs core 3
+  ・loader-self.mjs core 不迁
+  ・loader.mjs core 不迁
   ・lsp.mjs tool
-  ・minimal-eval.mjs core 2
+  ・minimal-eval.mjs core 不迁
   ・numbers.mjs core 不迁
   ・owned-check.mjs core 不迁
   ・owned-state.mjs core 1
-  ・parser.mjs core 3
+  ・parser.mjs core 不迁
   ・realtime-check.mjs tool
   ・redact.mjs tool
   ・reflect.mjs tool
   ・resolve.mjs core 不迁
-  ・subset-lex.mjs core 2
+  ・subset-lex.mjs core 不迁
   ・subset-parse.mjs core 不迁
   ・text-impl.mjs core 不迁
   ・text.mjs core 不迁
@@ -267,9 +267,9 @@
   ・thr-worker-vm.mjs tool
   ・thr-worker.mjs tool
   ・units.mjs core 1
-  ・vm-builtins.mjs core 2
+  ・vm-builtins.mjs core 不迁
   ・vm-values.mjs core 不迁
-  ・vm.mjs core 3
+  ・vm.mjs core 不迁
   ・zip-writer.mjs tool
   ・zone-check.mjs core 不迁
 
@@ -280,20 +280,19 @@
   的实现，所以层是 core。两个问题各有各的答案，合并就会有一个答错。
 
   批号是从依赖图量出来的：core 文件之间互相 import 的深度（最长依赖链）决定它在
-  第几批，同一深度里按行数从小到大。原排四批，批 2（decimal、f64、loader-checks、
-  numbers、owned-check、text-impl）全部标了不迁之后，后面两批依次改叫 2、3 ——
-  表上留下的号就是还要走的三批：
+  第几批，同一深度里按行数从小到大。原排四批，后来三批全标了不迁：
 
     ・批 1 —— 十四件，不依赖别的 core：bits、bytecode、capabilities、cc、
       code-file、diagnostics、expand、owned-state、resolve、subset-parse、text、
-      units、vm-values、zone-check。（已收束：三件迁走、十一件不迁）
-    ・批 2 —— 原批 3：四件，深度 5：lexer、minimal-eval、subset-lex、vm-builtins。
-    ・批 3 —— 原批 4：六件，深度 6 到 8：adapter、eval、loader、loader-self、parser、
-      vm。
+      units、vm-values、zone-check。（三件迁走、十一件不迁）
+    ・原批 2 —— 六件：decimal、f64、loader-checks、numbers、owned-check、text-impl（全不迁）
+    ・原批 3 —— 四件，深度 5：lexer、minimal-eval、subset-lex、vm-builtins（全不迁）
+    ・原批 4 —— 六件，深度 6 到 8：adapter、eval、loader、loader-self、parser、vm（全不迁）
 
-  这样排的理由：一批换完，下一批依赖的件已经在上一批里换过，判据可以按批验
-  「换掉的行数 + 那一侧判据仍然全过」。量这一次是 2026-12-18 的依赖扫描：三十件
-  core 的深度是 1 到 8，四批按 1 / 2–4 / 5 / 6–8 切开；批 2 收起后剩下三批。
+  走到这里 wasm 那条路的结果是：三十件里三件迁走（bits、units、owned-state），
+  二十七件标不迁。表上还带着批号的只有这三件；连续性判据因此只看到「批 1」。
+  要再往前走，得先换值的表示与宿主接口（另起一套宿主运行时），逐文件换成 wasm
+  走不到那里。
 
   进度（2026-12-18）：批 1 的第一件 bits.mjs 已迁 —— 实现住在 rust/bits/（Rust 的
   f64::to_bits / f64::from_bits，编成 wasm 385 字节），src/bits.mjs 只剩一层读 wasm
