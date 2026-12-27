@@ -145,6 +145,7 @@ enum 指令 {
     字段(u32, u32),
     记录(u32, u32),
     调函数(u32, u32, u32),
+    调内置(u32, u32, u32),
 }
 
 const 错_除零: i32 = 1;
@@ -159,6 +160,7 @@ const 错_字段: i32 = 9;
 const 错_未定义: i32 = 10;
 const 错_参数: i32 = 11;
 const 错_深度: i32 = 12;
+const 错_内置: i32 = 13;
 
 // 与 src/vm.mjs 的 深限 同一条规矩：默认 500 层。
 const 深限: usize = 500;
@@ -212,6 +214,16 @@ impl 机 {
         }
     }
 
+    fn 成数(&mut self, v: 值) -> f64 {
+        match 取数(v) {
+            Some(n) => n,
+            None => {
+                self.停机 = Some(错_类型);
+                0.0
+            }
+        }
+    }
+
     fn 真(&self, v: 值) -> bool {
         match v {
             值::空 => false,
@@ -236,6 +248,183 @@ impl 机 {
             }
             self.堆.收集(&根);
         }
+    }
+}
+
+fn 取数(v: 值) -> Option<f64> {
+    match v {
+        值::数(n) => Some(n),
+        值::布尔(b) => Some(if b { 1.0 } else { 0.0 }),
+        _ => None,
+    }
+}
+
+fn 取串(机: &机, v: 值) -> Option<Vec<u16>> {
+    match v {
+        值::串(h) => match 机.堆.槽.get(h.0 as usize) {
+            Some(Some(堆对象::串(s))) => Some(s.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> {
+    let 名文 = String::from_utf16_lossy(名);
+    match 名文.as_str() {
+        "len" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            match 实参[0] {
+                值::串(h) => match 机.堆.槽.get(h.0 as usize) {
+                    Some(Some(堆对象::串(s))) => Ok(值::数(s.len() as f64)),
+                    _ => Err(错_类型),
+                },
+                值::元组(h) => match 机.堆.槽.get(h.0 as usize) {
+                    Some(Some(堆对象::元组(t))) => Ok(值::数(t.len() as f64)),
+                    _ => Err(错_类型),
+                },
+                _ => Err(错_类型),
+            }
+        }
+        "slice" => {
+            if 实参.is_empty() || 实参.len() > 3 {
+                return Err(错_参数);
+            }
+            let s = 取串(机, 实参[0]).ok_or(错_类型)?;
+            let 长 = s.len();
+            let mut 起 = 0usize;
+            if 实参.len() >= 2 && !matches!(实参[1], 值::空) {
+                let n = 取数(实参[1]).ok_or(错_类型)?.floor();
+                if n > 0.0 {
+                    起 = if n as usize > 长 { 长 } else { n as usize };
+                }
+            }
+            let mut 止 = 长;
+            if 实参.len() >= 3 && !matches!(实参[2], 值::空) {
+                let n = 取数(实参[2]).ok_or(错_类型)?.floor();
+                if n < 0.0 {
+                    止 = 0;
+                } else if (n as usize) < 长 {
+                    止 = n as usize;
+                }
+            }
+            if 起 >= 止 {
+                let h = 机.堆.放(堆对象::串(Vec::new()));
+                Ok(值::串(h))
+            } else {
+                let h = 机.堆.放(堆对象::串(s[起..止].to_vec()));
+                Ok(值::串(h))
+            }
+        }
+        "ord" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let s = 取串(机, 实参[0]).ok_or(错_类型)?;
+            if s.is_empty() {
+                return Err(错_内置);
+            }
+            let u = s[0];
+            let cp = if (0xD800..=0xDBFF).contains(&u)
+                && s.len() > 1
+                && (0xDC00..=0xDFFF).contains(&s[1])
+            {
+                0x10000u32 + (((u as u32) - 0xD800) << 10) + ((s[1] as u32) - 0xDC00)
+            } else {
+                u as u32
+            };
+            Ok(值::数(cp as f64))
+        }
+        "chr" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let cp = 取数(实参[0]).ok_or(错_类型)?.floor();
+            if cp < 0.0 || cp > 0x10FFFF as f64 {
+                return Err(错_内置);
+            }
+            let c = cp as u32;
+            let 元: Vec<u16> = if c >= 0x10000 {
+                let v = c - 0x10000;
+                vec![(0xD800 + (v >> 10)) as u16, (0xDC00 + (v & 0x3FF)) as u16]
+            } else {
+                vec![c as u16]
+            };
+            let h = 机.堆.放(堆对象::串(元));
+            Ok(值::串(h))
+        }
+        "to_int" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let s = 取串(机, 实参[0]).ok_or(错_类型)?;
+            let 文 = String::from_utf16_lossy(&s);
+            let 净 = 文.trim();
+            let mut 合法 = false;
+            let mut 字 = 净.chars();
+            match 字.next() {
+                Some('-') => {
+                    let 余: Vec<char> = 字.collect();
+                    合法 = !余.is_empty() && 余.iter().all(|c| c.is_ascii_digit());
+                }
+                Some(c) => {
+                    let mut ok = c.is_ascii_digit();
+                    if ok {
+                        for x in 字 {
+                            if !x.is_ascii_digit() {
+                                ok = false;
+                                break;
+                            }
+                        }
+                    }
+                    合法 = ok;
+                }
+                None => {}
+            }
+            if !合法 {
+                return Err(错_内置);
+            }
+            let n: f64 = 净.parse().map_err(|_| 错_内置)?;
+            Ok(值::数(n))
+        }
+        "abs" | "floor" | "int" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let x = 取数(实参[0]).ok_or(错_类型)?;
+            let r = match 名文.as_str() {
+                "abs" => {
+                    if x < 0.0 {
+                        -x
+                    } else {
+                        x
+                    }
+                }
+                "floor" => x.floor(),
+                _ => x.trunc(),
+            };
+            Ok(值::数(r))
+        }
+        "min" | "max" => {
+            if 实参.is_empty() {
+                return Err(错_参数);
+            }
+            let mut 佳 = 取数(实参[0]).ok_or(错_类型)?;
+            for v in &实参[1..] {
+                let x = 取数(*v).ok_or(错_类型)?;
+                if 名文 == "min" {
+                    if x < 佳 {
+                        佳 = x;
+                    }
+                } else if x > 佳 {
+                    佳 = x;
+                }
+            }
+            Ok(值::数(佳))
+        }
+        _ => Err(错_未定义),
     }
 }
 
@@ -305,7 +494,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                let x = 机.数(a);
+                let x = 机.成数(a);
                 if 机.停机.is_some() {
                     break;
                 }
@@ -318,23 +507,25 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                match (a, b) {
-                    (值::数(x), 值::数(y)) => 机.栈.push(值::数(x + y)),
-                    (值::元组(ha), 值::元组(hb)) => {
-                        let mut 合 = Vec::new();
-                        if let Some(Some(堆对象::元组(x))) = 机.堆.槽.get(ha.0 as usize) {
-                            合.extend(x.iter().copied());
+                match (取数(a), 取数(b)) {
+                    (Some(x), Some(y)) => 机.栈.push(值::数(x + y)),
+                    _ => match (a, b) {
+                        (值::元组(ha), 值::元组(hb)) => {
+                            let mut 合 = Vec::new();
+                            if let Some(Some(堆对象::元组(x))) = 机.堆.槽.get(ha.0 as usize) {
+                                合.extend(x.iter().copied());
+                            }
+                            if let Some(Some(堆对象::元组(y))) = 机.堆.槽.get(hb.0 as usize) {
+                                合.extend(y.iter().copied());
+                            }
+                            let h = 机.堆.放(堆对象::元组(合));
+                            机.栈.push(值::元组(h));
                         }
-                        if let Some(Some(堆对象::元组(y))) = 机.堆.槽.get(hb.0 as usize) {
-                            合.extend(y.iter().copied());
+                        _ => {
+                            机.停机 = Some(错_类型);
+                            break;
                         }
-                        let h = 机.堆.放(堆对象::元组(合));
-                        机.栈.push(值::元组(h));
-                    }
-                    _ => {
-                        机.停机 = Some(错_类型);
-                        break;
-                    }
+                    },
                 }
                 pc += 1;
             }
@@ -344,8 +535,8 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                let x = 机.数(a);
-                let y = 机.数(b);
+                let x = 机.成数(a);
+                let y = 机.成数(b);
                 if 机.停机.is_some() {
                     break;
                 }
@@ -358,8 +549,8 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                let x = 机.数(a);
-                let y = 机.数(b);
+                let x = 机.成数(a);
+                let y = 机.成数(b);
                 if 机.停机.is_some() {
                     break;
                 }
@@ -372,8 +563,8 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                let x = 机.数(a);
-                let y = 机.数(b);
+                let x = 机.成数(a);
+                let y = 机.成数(b);
                 if 机.停机.is_some() {
                     break;
                 }
@@ -488,6 +679,19 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                     pc += 1;
                     continue;
                 }
+                if let (值::布尔(x), 值::布尔(y)) = (a, b) {
+                    let r = match 运算 {
+                        指令::等 => x == y,
+                        指令::不等 => x != y,
+                        _ => {
+                            机.停机 = Some(错_类型);
+                            break;
+                        }
+                    };
+                    机.栈.push(值::布尔(r));
+                    pc += 1;
+                    continue;
+                }
                 let x = 机.数(a);
                 let y = 机.数(b);
                 if 机.停机.is_some() {
@@ -510,8 +714,8 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                let x = 机.数(a);
-                let y = 机.数(b);
+                let x = 机.成数(a);
+                let y = 机.成数(b);
                 if 机.停机.is_some() {
                     break;
                 }
@@ -625,7 +829,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                let idx = 机.数(i);
+                let idx = 机.成数(i);
                 if 机.停机.is_some() {
                     break;
                 }
@@ -797,6 +1001,33 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 pc = 0;
                 continue;
             }
+            指令::调内置(off, len, argc) => {
+                let o = off as usize;
+                let l = len as usize;
+                if o + l > 串表.len() {
+                    机.停机 = Some(错_越界);
+                    break;
+                }
+                let n = argc as usize;
+                if 机.栈.len() < n {
+                    机.停机 = Some(错_栈下溢);
+                    break;
+                }
+                let 起参 = 机.栈.len() - n;
+                let 实参: Vec<值> = 机.栈.drain(起参..).collect();
+                let 名 = 串表[o..o + l].to_vec();
+                match 内置调用(&mut 机, &名, &实参) {
+                    Ok(v) => {
+                        机.栈.push(v);
+                        机.可能收();
+                        pc += 1;
+                    }
+                    Err(e) => {
+                        机.停机 = Some(e);
+                        break;
+                    }
+                }
+            }
         }
     }
     (机.停机.unwrap_or(0), 0.0)
@@ -886,6 +1117,7 @@ fn 解指令(op: u32, a: u32, bb: u32, w3: u32, val: f64) -> Result<指令, i32>
         28 => 指令::全域取(a, bb),
         29 => 指令::全域存(a, bb),
         30 => 指令::调函数(a, bb, w3),
+        31 => 指令::调内置(a, bb, w3),
         _ => return Err(错_编码),
     })
 }
