@@ -88,6 +88,7 @@ const SUITES = [
   ["scalars", "test/scalars.test.mjs", "SPEC M6 - what the scalars mean today: doubles, UTF-16 code units, and the three overloads of addition"],
   ["numbers", "test/numbers.test.mjs", "SPEC M6 - one place defines what a number means: 57 answers across three execution paths, and the bit pattern underneath"],
   ["bitsrust", "test/bits-rust.test.mjs", "MIGRATION batch 1, first file: the bit-pattern pair now lives in Rust (rust/bits, compiled to wasm) and src/bits.mjs is the shell. Answers are compared bit for bit against the host DataView; a reverse check shows an un-folded signed i64 would be wrong; cargo rebuilds the wasm when the toolchain is present"],
+  ["rusthost", "test/rust-host.test.mjs", "HOST RUNTIME first block: a value enum (empty/bool/number) and a minimal instruction loop in rust/hmyr-host compiled to wasm, compared against the JS virtual machine on the same programs (constants, store/load, arithmetic, a summing loop, a comparison jump). Division by zero halts on both sides, an unknown opcode returns error 6"],
   ["text", "test/text.test.mjs", "SPEC M6 - one place defines what a string means: code units, half a surrogate pair, and the same answers on all three paths"],
   ["f64", "test/f64.test.mjs", "SPEC M6 - doubles written in integer arithmetic: addition, subtraction, multiplication, division and comparison, three million comparisons with no divergence"],
   ["decimal", "test/decimal.test.mjs", "SPEC M6 - the shortest decimal that reads back, printed and parsed with integers on both ends"],

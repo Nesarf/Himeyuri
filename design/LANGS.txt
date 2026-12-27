@@ -31,8 +31,8 @@
   与 .git；行数是文件全文按换行切开的段数。同一条口径写在 tools/check-langs.mjs
   里，判据与本表共用它，所以两边不会各自漂。
 
-    JS（.mjs）     362 个文件   50,499 行
-      test/        237          29,533      测试脚手架
+    JS（.mjs）     363 个文件   50,651 行
+      test/        238          29,685      测试脚手架
       src/          41          10,674      宿主参考实现
       tools/        73           9,066      工具链与发行
       bin/self/conformance/bench/kpb/      11           1,226
@@ -56,9 +56,9 @@
       baselib/       2             104     基础库（形状见 design/BASELIB.txt；
                                             baselib.h 那三十九行接口按 .h 不计的先例不算）
 
-    Rust（.rs）      3 个文件        165 行    批 1 迁走的三件：位模式那一对（rust/bits/）、
-                                               码元序列的切拼比码点（rust/units/）、owned 的转移表
-                                               （rust/owned-state/），都编成 wasm
+    Rust（.rs）      4 个文件        532 行    批 1 迁走的三件（rust/bits/、rust/units/、
+                                               rust/owned-state/），加宿主运行时的第一块
+                                               （rust/hmyr-host/：值、最小指令集、循环）
 
     Python         4 个文件        747 行     deps/ 的窗口探测与图像
 
