@@ -60,7 +60,8 @@
 
     rust/hmyr-host/   值、字节码机、求值（host 的核心）
     rust/hmyr-caps/   八组宿主的形状与桌面实现
-    rust/hmyr-cli/    启动器
+    rust/hmyr-cli/    启动器（hmyr-cli 直接吃 .hmyrb / .hmoca；hmyr-js 是 bin/hmyr.mjs 的原生外壳，
+                      在任务管理器里带那枚山丹图标）
     rust/bits/ rust/units/ rust/owned-state/   已经迁走的三件（照原位）
 
   判据是这一条：同一份字节码，两台机器交回同一个答案 —— 与 JS 那台、C 那台、自举

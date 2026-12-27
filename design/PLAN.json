@@ -363,16 +363,21 @@
         "test/rust-host-decimal.test.mjs",
         "test/rust-caps.test.mjs",
         "test/hmyr-cli.test.mjs",
-        "test/bytecode.test.mjs"
+        "test/bytecode.test.mjs",
+        "test/hmyr-js.test.mjs"
       ],
       "touches": [
         "rust/hmyr-host/src/lib.rs",
         "rust/hmyr-host/src/hmyrb.rs",
         "rust/hmyr-host/src/world.rs",
         "rust/hmyr-cli/src/main.rs",
-        "rust/hmyr-caps/src/lib.rs"
+        "rust/hmyr-caps/src/lib.rs",
+        "rust/hmyr-cli/Cargo.toml",
+        "rust/hmyr-cli/build.rs",
+        "rust/hmyr-cli/src/bin/hmyr-js.rs",
+        "test/hmyr-js.test.mjs"
       ],
-      "notes": "判据：rust-host 203 项、rust-host-decimal 32 项、rust-caps 3 项（外层 node 3 项 + 内层 cargo 6 项）、hmyr-cli 37 项（.hmyrb 入口、效果检查、顶层段、线程、源码入口与 import），bytecode.test.mjs 第五台（自举层在 Rust 宿主上，四台一致）。覆盖：值模型与 GC、指令 0..34、内置与环境世界内置（经 世界 trait 由 hmyr-cli 注入 hmyr-caps 桌面能力）、效果检查（错码 15）、Unicode UCD 表与算法、decimal 成文/解析、.hmyrb 读写、main 之前跑 __hmyr_top__、thr_* 真线程（嵌入自举编译器 assets/compile.hmyrb 编 worker 源脚本）、hmyr-cli 直接吃 .hmoca 源码入口（引入/import 路径拼源）。已知限制：worker 与源码入口的编译走自举编译器子集（别名 as、包解析不在内）；thr_cancel 只移除句柄不能强杀线程；worker 与主线程共用同一 世界 对象。",
+      "notes": "判据：rust-host 203 项、rust-host-decimal 32 项、rust-caps 3 项（外层 node 3 项 + 内层 cargo 6 项）、hmyr-cli 37 项（.hmyrb 入口、效果检查、顶层段、线程、源码入口与 import），bytecode.test.mjs 第五台（自举层在 Rust 宿主上，四台一致）。覆盖：值模型与 GC、指令 0..34、内置与环境世界内置（经 世界 trait 由 hmyr-cli 注入 hmyr-caps 桌面能力）、效果检查（错码 15）、Unicode UCD 表与算法、decimal 成文/解析、.hmyrb 读写、main 之前跑 __hmyr_top__、thr_* 真线程（嵌入自举编译器 assets/compile.hmyrb 编 worker 源脚本）、hmyr-cli 直接吃 .hmoca 源码入口（引入/import 路径拼源）。已知限制：worker 与源码入口的编译走自举编译器子集（别名 as、包解析不在内）；thr_cancel 只移除句柄不能强杀线程；worker 与主线程共用同一 世界 对象。\n\n【2026-12-28 hmyr-js 启动器】同一包里加第二个二进制 hmyr-js（rust/hmyr-cli/src/bin/hmyr-js.rs，Cargo.toml 的 [[bin]]）：给 JS 启动器 bin/hmyr.mjs 包一层原生外壳，HMYR_JS_ENTRY / HMYR_HOME / 从 exe 目录与 cwd 往上 8 层找 bin/hmyr.mjs，用 HMYR_NODE 或 PATH 上的 node 跑、参数与退出码原样带过；build.rs 的资源链接参数同样进了它，任务管理器里显示的是那枚山丹（ExtractAssociatedIcon 抽回过）。判据 test/hmyr-js.test.mjs 10 项：与 node bin/hmyr.mjs 输出逐字节相同、仓库外的 cwd 找得到脚本、--compile 一致、找不到时退 2 并提 HMYR_HOME、exe 里有 .rsrc。hmyr-cli 的 37 项判据不受影响。",
       "state": "已验收"
     }
   ],

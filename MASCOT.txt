@@ -86,8 +86,9 @@ Himeyuri（HMYR）— 每一个论断都可被检验 呀～
   ・assets/himeyuri.ico（2026-12-28）：16/32/48/64 用上面四张像素 PNG，128 与 256 用
     母图 LANCZOS 缩；手写 ICO 容器（PNG 档），PIL 读回六档齐全。给 GUI 与文件关联用。
   ・本仓库的封面：还没做。图标是正方形，封面要横向比例，直接把图标裁过去会切掉花瓣。
-  ・文件关联与把 ico 嵌进 exe：ico 已就位；它已经嵌进两个 Windows 可执行文件 ——
-    rust/hmyr-cli/build.rs 用 windres 把 .ico 编成 COFF 资源交给链接器，C 机器由
+  ・文件关联与把 ico 嵌进 exe：ico 已就位；它已经嵌进三个 Windows 可执行文件 ——
+    rust/hmyr-cli 的 build.rs 用 windres 把 .ico 编成 COFF 资源交给链接器，hmyr-cli.exe
+    与 hmyr-js.exe（把 bin/hmyr.mjs 包一层原生外壳的启动器）都带上了它；C 机器由
     src/cc.mjs 的 编C机器 在 Windows 上用同一份 .ico 编资源对象、链接完删临时文件
     （两边都是没有 windres 就跳过，图标不是运行依赖）；用 ExtractAssociatedIcon
     抽回过 32px 的图标，是那朵山丹。文件关联仍等需要时再做。

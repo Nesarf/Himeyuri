@@ -7,6 +7,10 @@ edition = "2021"
 name = "hmyr-cli"
 path = "src/main.rs"
 
+[[bin]]
+name = "hmyr-js"
+path = "src/bin/hmyr-js.rs"
+
 [dependencies]
 hmyr-host = { path = "../hmyr-host" }
 hmyr-caps = { path = "../hmyr-caps" }
