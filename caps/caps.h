@@ -337,6 +337,41 @@ const Hmyr路径能力 *hmyr_空路径能力(void);
 /* 路径组的五格成员：join、resolve、dirname、basename、isAbsolute。 */
 size_t hmyr_路径成员表(const Hmyr路径能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
+/* --- 进程组：参数、切目录、当前目录 -------------------------------------
+ *
+ * 与 capabilities.mjs 的 process 组对应，但只做三格：argv、chdir、cwd。
+ * 第四格 exec 要管道、超时与跨平台启动，是下一块砖 —— 声明里也不写
+ * process.spawn，免得这一侧声称自己会。
+ *
+ * argv 从哪来：C 里它是 main 的参数，不在别处；JS 的 process.argv 却是全局。
+ * 所以这一组多一条登记函数：调用方（main）在启动时把 argc/argv 记一次。
+ * 这与 process.argv 是同一个意思，只是 C 需要有人先说一声。 */
+
+void hmyr_进程记参数(int 数, const char *const *表);
+
+typedef struct {
+  const char *const *声明;
+  int 声明数;
+
+  /* 交回登记过的参数表（首项指针与个数）。没登记过就交回 0 与 空。 */
+  int (*参数)(const char *const **出, int *数个);
+
+  /* 切目录：1 成功、0 失败。 */
+  int (*切目录)(const char *路径);
+
+  /* 当前目录：malloc 出来的串，调用方用 释放 收掉。 */
+  char *(*当前目录)(void);
+
+  void (*释放)(char *s);
+} Hmyr进程能力;
+
+const Hmyr进程能力 *hmyr_默认进程能力(void);
+const Hmyr进程能力 *hmyr_空进程能力(void);
+
+/* 进程组的四格成员：argv、exec、chdir、cwd。
+ * exec 这一格这个版本里不在（在 = 0）—— 「没有」与「有但不做」是两件事。 */
+size_t hmyr_进程成员表(const Hmyr进程能力 *能力, Hmyr能力成员 *出, size_t 容量);
+
 #ifdef __cplusplus
 }
 #endif
