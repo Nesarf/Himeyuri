@@ -330,8 +330,8 @@
         "test/vm-boot.test.mjs",
         "test/bytecode.test.mjs"
       ],
-      "notes": "design/FULLSELF.txt 第三段的后半。前半 —— 让 HMYR 写的 VM 跑通 test/bytecode.test.mjs —— 2026-11-04 就做完了，比那一段写的时候还早：test/bytecode.test.mjs 的第二节从两台变三台，第三台正是 self/vm.hmoca，由 C 那台驮着跑，三台对同一份源码给同一个答案；test/vm-boot.test.mjs 是更重的一格（把 runtime/run.hmoks 装进它，让它读 examples/hello.hmoca、编成字节码、再跑、打出 5）。所以剩下的只有后半：接 C 那台的位置。障碍不在判据，在两件更硬的东西 —— 一是速度，自举解释器每一步比 C 贵三个数量级（C 那台约二十秒，而 bin/hmyr.mjs 在同一个客人上撞两亿步的限）；二是 self/vm.hmoca 自己声明的三样缺（调方法 那条指令、效果检查、深度上限）。前两样在 bytecode 那条路上用不到，所以不影响前半的绿；要接位置，它们就得在。栈深 128 那个数是量过的，不是拍的：1024 要 24 秒而 128 只要 2 秒，vm-hands 300 秒跑不完对 21 秒跑完。",
-      "state": "前半已完成（2026-11-04 起 bytecode 的三台里就有它）；后半未开工，两个障碍已量：速度差三个数量级，三样功能缺里有两样还没写。"
+      "notes": "design/FULLSELF.txt 第三段的后半。前半 —— 让 HMYR 写的 VM 跑通 test/bytecode.test.mjs —— 2026-11-04 就做完了，比那一段写的时候还早：test/bytecode.test.mjs 的第二节从两台变三台，第三台正是 self/vm.hmoca，由 C 那台驮着跑，三台对同一份源码给同一个答案；test/vm-boot.test.mjs 是更重的一格（把 runtime/run.hmoks 装进它，让它读 examples/hello.hmoca、编成字节码、再跑、打出 5）。所以剩下的只有后半：接 C 那台的位置。障碍不在判据，在两件更硬的东西 —— 一是速度，自举解释器每一步比 C 贵三个数量级（C 那台约二十秒，而 bin/hmyr.mjs 在同一个客人上撞两亿步的限）；二是 self/vm.hmoca 自己声明的三样缺（调方法 那条指令、效果检查、深度上限）。前两样在 bytecode 那条路上用不到，所以不影响前半的绿；要接位置，它们就得在。栈深 128 那个数是量过的，不是拍的：1024 要 24 秒而 128 只要 2 秒，vm-hands 300 秒跑不完对 21 秒跑完。\n\n【2026-12-28 深度上限补上】self/vm.hmoca：执行 多一个 深 参数（入口 0，递归调函数 深+1），超过 500 层交回 {ok:假, 说:\"调用深度超过 500 层\"}，与 src/vm.mjs 的 深限（500）同数；跑入口带参 的两处 执行 调用补 0。test/vm-run.test.mjs 加两条判据：浅递归一百层两边同答案 100；深递归 600 层时自举 VM 报「调用深度超过 500 层」、src/vm.mjs 报 call depth exceeded（两边都拒绝）。vm-run 25 项、bytecode 23 项、plan 13 项、check-langs 32 项全过。剩下两样缺：调方法 那条指令、效果检查。",
+      "state": "前半已完成（2026-11-04 起 bytecode 的三台里就有它）；后半未开工，两个障碍已量：速度差三个数量级；三样功能缺里深度上限已补（500 层，2026-12-28，判据 test/vm-run.test.mjs），还剩 调方法 与 效果检查。"
     },
     {
       "id": "host-c-java",

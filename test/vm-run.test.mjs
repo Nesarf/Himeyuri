@@ -104,6 +104,8 @@ if (!有编译器) {
       // 因为虚拟机自己就跑在 HMYR 上，print/str/chr 就是语言自己的内置。
       ["内二", "八、调内置：len", "函数 main() -> Int {\n  返回 len(\"abcd\")\n}\n"],
       ["内三", "八、调内置：str 与 chr", "函数 main() -> Int {\n  定 s = str(42)\n  定 t = \"\" + chr(65)\n  若 s == \"42\" {\n    若 t == \"A\" {\n      返回 5\n    }\n  }\n  返回 0\n}\n"],
+      // 递归一百层：深度上限以内照常算，两边同答案。
+      ["深一", "七、浅递归：一百层", "函数 深(n: Int) -> Int {\n  若 n <= 0 {\n    返回 0\n  }\n  返回 深(n - 1) + 1\n}\n\n函数 main() -> Int {\n  返回 深(100)\n}\n"],
     ];
 
     console.log("二、三组程序：两边跑出同一个值");
@@ -158,6 +160,33 @@ if (!有编译器) {
         const 那边 = 那.ok ? String(那.值) : ("失败：" + 那.话);
         ok("两边同答案（期望 " + 那边 + "）", r.status === 0 && 这 === 那边,
           r.status !== 0 ? ("退出码 " + r.status + " " + String(r.stderr || "").slice(0, 160)) : ("这边 " + 这));
+      }
+    }
+
+    console.log("五、调用太深要说出来（500 层）");
+    {
+      // 与 src/vm.mjs 的 深限（500）同一个数。两边都要拒绝 —— 拒绝不等于给出一个值。
+      const 源路 = path.join(临, "太深.hmoca");
+      fs.writeFileSync(源路, "函数 深(n: Int) -> Int {\n  若 n <= 0 {\n    返回 0\n  }\n  返回 深(n - 1) + 1\n}\n\n函数 main() -> Int {\n  返回 深(600)\n}\n", "utf8");
+      const u = loadUnit(源路);
+      if (!u.ok) {
+        ok("太深.hmoca 读得动", false, "加载器读不动");
+      } else {
+        const 码 = 写程序(合并程序(
+          u.order.map((f) => 编译模块(u.modules.get(f))),
+          编译模块(u.modules.get(u.order[u.order.length - 1])),
+        ));
+        const 码路 = path.join(临, "太深.hmoks");
+        fs.writeFileSync(码路, 码);
+        const r = spawnSync(exe, [器路, 码路], {
+          encoding: "utf8", timeout: 600000,
+          env: { ...process.env, HMYR_STEPS: "2000000000", HMYR_GC: "1", HMYR_MEM_LIMIT: "0" },
+        });
+        const 出 = String(r.stdout || "");
+        ok("自举 VM 说得出调用太深（500 层）", 出.includes("调用深度超过 500 层"), 出.slice(0, 160));
+        const vm = 跑字节码(u, { capabilities: 本机能力() });
+        const 那 = vm.调用("main", []);
+        ok("src/vm.mjs 也拒绝同一份深递归", !那.ok && String(那.话).includes("call depth exceeded"), JSON.stringify(那.话 || 那));
       }
     }
 
