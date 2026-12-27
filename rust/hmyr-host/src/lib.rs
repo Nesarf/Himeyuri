@@ -272,9 +272,82 @@ fn 取串(机: &机, v: 值) -> Option<Vec<u16>> {
     }
 }
 
+// 一个值写成 UTF-16 串（对应 JS 虚拟机的 成串）。
+// 串原样；空写 []，元组写 [a, b]，数走最短十进制，布尔写 true/false，记录写 [object Object]。
+fn 成串(机: &机, v: 值) -> Vec<u16> {
+    match v {
+        值::串(h) => match 机.堆.槽.get(h.0 as usize) {
+            Some(Some(堆对象::串(s))) => s.clone(),
+            _ => Vec::new(),
+        },
+        值::空 => "[]".encode_utf16().collect(),
+        值::元组(h) => {
+            let mut 出: Vec<u16> = vec![b'[' as u16];
+            let mut 首 = true;
+            if let Some(Some(堆对象::元组(t))) = 机.堆.槽.get(h.0 as usize) {
+                for x in t {
+                    if !首 {
+                        出.push(b',' as u16);
+                        出.push(b' ' as u16);
+                    }
+                    首 = false;
+                    出.extend(成串(机, *x));
+                }
+            }
+            出.push(b']' as u16);
+            出
+        }
+        值::数(n) => 数成文(n),
+        值::布尔(b) => if b { "true".encode_utf16().collect() } else { "false".encode_utf16().collect() },
+        值::记录(_) => "[object Object]".encode_utf16().collect(),
+    }
+}
+
+// JS 虚拟机 相等 的 typeof 分组：数是 number、布尔是 boolean，而串、空、元组、记录
+// 在那一侧都是对象（串是码元序列对象），同属 object —— 所以 nil 与 "[]" 同组按引用比，为假。
+fn 类型组(v: 值) -> u8 {
+    match v {
+        值::数(_) => 0,
+        值::布尔(_) => 1,
+        值::串(_) | 值::空 | 值::元组(_) | 值::记录(_) => 2,
+    }
+}
+
+// 等 / 不等 用的相等：同组内按各自规矩（数按 IEEE、布尔按真值、串按码元内容、
+// 空与聚合值按引用），跨组走成串比较（于是 1 == "1" 成立，与 JS 虚拟机同一个规定）。
+fn 相等(机: &机, a: 值, b: 值) -> bool {
+    if 类型组(a) == 类型组(b) {
+        match (a, b) {
+            (值::数(x), 值::数(y)) => x == y,
+            (值::串(ha), 值::串(hb)) => match (
+                机.堆.槽.get(ha.0 as usize),
+                机.堆.槽.get(hb.0 as usize),
+            ) {
+                (Some(Some(堆对象::串(sa))), Some(Some(堆对象::串(sb)))) => sa == sb,
+                _ => false,
+            },
+            (值::布尔(x), 值::布尔(y)) => x == y,
+            (值::空, 值::空) => true,
+            (值::元组(ha), 值::元组(hb)) => ha.0 == hb.0,
+            (值::记录(ha), 值::记录(hb)) => ha.0 == hb.0,
+            _ => false,
+        }
+    } else {
+        成串(机, a) == 成串(机, b)
+    }
+}
+
 fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> {
     let 名文 = String::from_utf16_lossy(名);
     match 名文.as_str() {
+        "str" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let 文 = 成串(机, 实参[0]);
+            let h = 机.堆.放(堆对象::串(文));
+            Ok(值::串(h))
+        }
         "len" => {
             if 实参.len() != 1 {
                 return Err(错_参数);
@@ -510,25 +583,32 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                match (取数(a), 取数(b)) {
-                    (Some(x), Some(y)) => 机.栈.push(值::数(x + y)),
-                    _ => match (a, b) {
-                        (值::元组(ha), 值::元组(hb)) => {
-                            let mut 合 = Vec::new();
-                            if let Some(Some(堆对象::元组(x))) = 机.堆.槽.get(ha.0 as usize) {
-                                合.extend(x.iter().copied());
-                            }
-                            if let Some(Some(堆对象::元组(y))) = 机.堆.槽.get(hb.0 as usize) {
-                                合.extend(y.iter().copied());
-                            }
-                            let h = 机.堆.放(堆对象::元组(合));
-                            机.栈.push(值::元组(h));
+                match (a, b) {
+                    (值::元组(ha), 值::元组(hb)) => {
+                        let mut 合 = Vec::new();
+                        if let Some(Some(堆对象::元组(x))) = 机.堆.槽.get(ha.0 as usize) {
+                            合.extend(x.iter().copied());
                         }
-                        _ => {
-                            机.停机 = Some(错_类型);
+                        if let Some(Some(堆对象::元组(y))) = 机.堆.槽.get(hb.0 as usize) {
+                            合.extend(y.iter().copied());
+                        }
+                        let h = 机.堆.放(堆对象::元组(合));
+                        机.栈.push(值::元组(h));
+                    }
+                    _ if matches!(a, 值::串(_)) || matches!(b, 值::串(_)) => {
+                        let mut 文 = 成串(&机, a);
+                        文.extend(成串(&机, b));
+                        let h = 机.堆.放(堆对象::串(文));
+                        机.栈.push(值::串(h));
+                    }
+                    _ => {
+                        let x = 机.成数(a);
+                        let y = 机.成数(b);
+                        if 机.停机.is_some() {
                             break;
                         }
-                    },
+                        机.栈.push(值::数(x + y));
+                    }
                 }
                 pc += 1;
             }
@@ -634,7 +714,18 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                     }
                 }
             }
-            指令::等 | 指令::不等 | 指令::小 | 指令::大 | 指令::小等 | 指令::大等 => {
+            指令::等 | 指令::不等 => {
+                let b = 机.弹();
+                let a = 机.弹();
+                if 机.停机.is_some() {
+                    break;
+                }
+                let r = 相等(&机, a, b);
+                let 运算 = 码[起 + pc];
+                机.栈.push(值::布尔(if matches!(运算, 指令::等) { r } else { !r }));
+                pc += 1;
+            }
+            指令::小 | 指令::大 | 指令::小等 | 指令::大等 => {
                 let b = 机.弹();
                 let a = 机.弹();
                 if 机.停机.is_some() {
@@ -671,25 +762,10 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                         }
                     }
                     let r = match 运算 {
-                        指令::等 => 比 == 0,
-                        指令::不等 => 比 != 0,
                         指令::小 => 比 < 0,
                         指令::大 => 比 > 0,
                         指令::小等 => 比 <= 0,
                         _ => 比 >= 0,
-                    };
-                    机.栈.push(值::布尔(r));
-                    pc += 1;
-                    continue;
-                }
-                if let (值::布尔(x), 值::布尔(y)) = (a, b) {
-                    let r = match 运算 {
-                        指令::等 => x == y,
-                        指令::不等 => x != y,
-                        _ => {
-                            机.停机 = Some(错_类型);
-                            break;
-                        }
                     };
                     机.栈.push(值::布尔(r));
                     pc += 1;
@@ -701,8 +777,6 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                     break;
                 }
                 let r = match 运算 {
-                    指令::等 => x == y,
-                    指令::不等 => x != y,
                     指令::小 => x < y,
                     指令::大 => x > y,
                     指令::小等 => x <= y,
