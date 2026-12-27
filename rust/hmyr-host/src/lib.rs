@@ -22,6 +22,7 @@ enum 堆对象 {
     元组(Vec<值>),
     记录(Vec<(Vec<u16>, 值)>),
     索引(Vec<(Vec<u16>, 值)>),
+    数组(Vec<值>),
 }
 
 #[derive(Clone, Copy)]
@@ -33,6 +34,7 @@ enum 值 {
     元组(句柄),
     记录(句柄),
     索引(句柄),
+    数组(句柄),
 }
 
 fn 大小(o: &堆对象) -> usize {
@@ -41,6 +43,7 @@ fn 大小(o: &堆对象) -> usize {
         堆对象::元组(t) => t.len() * 16 + 16,
         堆对象::记录(r) => r.iter().map(|(k, _)| k.len() * 2 + 32).sum::<usize>() + 16,
         堆对象::索引(r) => r.iter().map(|(k, _)| k.len() * 2 + 32).sum::<usize>() + 16,
+        堆对象::数组(a) => a.len() * 16 + 16,
     }
 }
 
@@ -74,7 +77,7 @@ impl 堆 {
         let mut 栈: Vec<u32> = Vec::new();
         for v in 根 {
             match v {
-                值::串(h) | 值::元组(h) | 值::记录(h) | 值::索引(h) => 栈.push(h.0),
+                值::串(h) | 值::元组(h) | 值::记录(h) | 值::索引(h) | 值::数组(h) => 栈.push(h.0),
                 _ => {}
             }
         }
@@ -86,10 +89,10 @@ impl 堆 {
             标[i] = true;
             if let Some(o) = &self.槽[i] {
                 match o {
-                    堆对象::元组(项) => {
+                    堆对象::元组(项) | 堆对象::数组(项) => {
                         for v in 项 {
                             match v {
-                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) => 栈.push(x.0),
+                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) | 值::数组(x) => 栈.push(x.0),
                                 _ => {}
                             }
                         }
@@ -97,7 +100,7 @@ impl 堆 {
                     堆对象::记录(字) => {
                         for (_, v) in 字 {
                             match v {
-                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) => 栈.push(x.0),
+                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) | 值::数组(x) => 栈.push(x.0),
                                 _ => {}
                             }
                         }
@@ -105,7 +108,7 @@ impl 堆 {
                     堆对象::索引(项) => {
                         for (_, v) in 项 {
                             match v {
-                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) => 栈.push(x.0),
+                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) | 值::数组(x) => 栈.push(x.0),
                                 _ => {}
                             }
                         }
@@ -255,7 +258,7 @@ impl 机 {
                 Some(Some(堆对象::串(s))) => !s.is_empty(),
                 _ => false,
             },
-            值::元组(_) | 值::记录(_) | 值::索引(_) => true,
+            值::元组(_) | 值::记录(_) | 值::索引(_) | 值::数组(_) => true,
         }
     }
 
@@ -334,6 +337,22 @@ fn 成串(机: &机, v: 值) -> Vec<u16> {
         值::数(n) => 数成文(n),
         值::布尔(b) => if b { "true".encode_utf16().collect() } else { "false".encode_utf16().collect() },
         值::记录(_) | 值::索引(_) => "[object Object]".encode_utf16().collect(),
+        值::数组(h) => {
+            let mut 出: Vec<u16> = vec![b'[' as u16];
+            let mut 首 = true;
+            if let Some(Some(堆对象::数组(t))) = 机.堆.槽.get(h.0 as usize) {
+                for x in t {
+                    if !首 {
+                        出.push(b',' as u16);
+                        出.push(b' ' as u16);
+                    }
+                    首 = false;
+                    出.extend(成串(机, *x));
+                }
+            }
+            出.push(b']' as u16);
+            出
+        }
     }
 }
 
@@ -343,7 +362,7 @@ fn 类型组(v: 值) -> u8 {
     match v {
         值::数(_) => 0,
         值::布尔(_) => 1,
-        值::串(_) | 值::空 | 值::元组(_) | 值::记录(_) | 值::索引(_) => 2,
+        值::串(_) | 值::空 | 值::元组(_) | 值::记录(_) | 值::索引(_) | 值::数组(_) => 2,
     }
 }
 
@@ -365,6 +384,7 @@ fn 相等(机: &机, a: 值, b: 值) -> bool {
             (值::元组(ha), 值::元组(hb)) => ha.0 == hb.0,
             (值::记录(ha), 值::记录(hb)) => ha.0 == hb.0,
             (值::索引(ha), 值::索引(hb)) => ha.0 == hb.0,
+            (值::数组(ha), 值::数组(hb)) => ha.0 == hb.0,
             _ => false,
         }
     } else {
@@ -423,6 +443,119 @@ fn 元组项(机: &机, h: 句柄) -> Vec<值> {
     match 机.堆.槽.get(h.0 as usize) {
         Some(Some(堆对象::元组(t))) => t.clone(),
         _ => Vec::new(),
+    }
+}
+
+// 元组与数组的项都一样看待（JS 那一侧的 索引、len、加 与 成串 都这样）。
+fn 聚合项(机: &机, v: 值) -> Option<Vec<值>> {
+    match v {
+        值::元组(h) => match 机.堆.槽.get(h.0 as usize) {
+            Some(Some(堆对象::元组(t))) => Some(t.clone()),
+            _ => None,
+        },
+        值::数组(h) => match 机.堆.槽.get(h.0 as usize) {
+            Some(Some(堆对象::数组(t))) => Some(t.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn 数组改(机: &mut 机, h: 句柄, i: usize, v: 值) -> bool {
+    if let Some(Some(堆对象::数组(a))) = 机.堆.槽.get_mut(h.0 as usize) {
+        if i < a.len() {
+            a[i] = v;
+            return true;
+        }
+    }
+    false
+}
+
+fn 视图字段(机: &机, v: 值) -> Option<(值, f64, f64)> {
+    if let 值::索引(h) = v {
+        if 索引是(机, h, "kind", "view") {
+            let 源 = 索引读(机, h, &键串("源"))?;
+            let 起 = 索引数字(机, h, "起");
+            let 长 = 索引数字(机, h, "长");
+            return Some((源, 起, 长));
+        }
+    }
+    None
+}
+
+// packValue 的那一小段格式（capabilities.mjs）：空值与空元组写 0；数 1 + 8 字节；
+// 串 2 + 长度 u16 + 码元；布尔 3 + 1 字节；元组 4 + 项数 + 各项；记录 5 + 字段数 + 名字们 + 值们。
+// 数组与索引在那一侧不进这张表（那一侧会把数组当记录编，这里明说编不了）。
+fn 打包值(机: &机, v: 值, 段: &mut Vec<u8>) -> bool {
+    match v {
+        值::空 => {
+            段.push(0);
+            true
+        }
+        值::布尔(b) => {
+            段.push(3);
+            段.push(if b { 1 } else { 0 });
+            true
+        }
+        值::数(n) => {
+            段.push(1);
+            段.extend_from_slice(&n.to_le_bytes());
+            true
+        }
+        值::串(h) => match 机.堆.槽.get(h.0 as usize) {
+            Some(Some(堆对象::串(s))) => {
+                段.push(2);
+                段.push((s.len() & 0xFF) as u8);
+                段.push(((s.len() >> 8) & 0xFF) as u8);
+                for u in s {
+                    段.push((u & 0xFF) as u8);
+                    段.push(((u >> 8) & 0xFF) as u8);
+                }
+                true
+            }
+            _ => false,
+        },
+        值::元组(h) => match 机.堆.槽.get(h.0 as usize) {
+            Some(Some(堆对象::元组(t))) => {
+                if t.is_empty() {
+                    段.push(0);
+                    return true;
+                }
+                段.push(4);
+                段.push((t.len() & 0xFF) as u8);
+                段.push(((t.len() >> 8) & 0xFF) as u8);
+                for x in t {
+                    if !打包值(机, *x, 段) {
+                        return false;
+                    }
+                }
+                true
+            }
+            _ => false,
+        },
+        值::记录(h) => match 机.堆.槽.get(h.0 as usize) {
+            Some(Some(堆对象::记录(r))) => {
+                段.push(5);
+                段.push((r.len() & 0xFF) as u8);
+                段.push(((r.len() >> 8) & 0xFF) as u8);
+                for (k, _) in r {
+                    段.push((k.len() & 0xFF) as u8);
+                    段.push(((k.len() >> 8) & 0xFF) as u8);
+                    for u in k {
+                        段.push((u & 0xFF) as u8);
+                        段.push(((u >> 8) & 0xFF) as u8);
+                    }
+                }
+                for (_, x) in r {
+                    if !打包值(机, *x, 段) {
+                        return false;
+                    }
+                }
+                true
+            }
+            _ => false,
+        },
+        _ => false,
     }
 }
 
@@ -693,6 +826,198 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
             };
             Ok(值::布尔(r))
         }
+        "数组" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let 项 = match 实参[0] {
+                值::元组(_) => 聚合项(机, 实参[0]).ok_or(错_类型)?,
+                _ => return Err(错_类型),
+            };
+            let h = 机.堆.放(堆对象::数组(项));
+            Ok(值::数组(h))
+        }
+        "设" => {
+            if 实参.len() != 3 {
+                return Err(错_参数);
+            }
+            let h = match 实参[0] {
+                值::数组(h) => h,
+                _ => return Err(错_类型),
+            };
+            let i = 取数(实参[1]).ok_or(错_类型)?.floor();
+            if !(i >= 0.0) {
+                return Err(错_内置);
+            }
+            if !数组改(机, h, i as usize, 实参[2]) {
+                return Err(错_内置);
+            }
+            Ok(值::数组(h))
+        }
+        "bytes_to_text" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let 项 = 聚合项(机, 实参[0]).ok_or(错_类型)?;
+            let mut 字节: Vec<u8> = Vec::with_capacity(项.len());
+            for x in 项 {
+                let n = 取数(x).ok_or(错_类型)?;
+                字节.push((到i32(n.floor()) & 0xFF) as u8);
+            }
+            let 文 = String::from_utf8_lossy(&字节);
+            let 出: Vec<u16> = 文.encode_utf16().collect();
+            let h = 机.堆.放(堆对象::串(出));
+            Ok(值::串(h))
+        }
+        "f64_bytes" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let x = 取数(实参[0]).ok_or(错_类型)?;
+            let mut 项 = Vec::with_capacity(8);
+            for q in x.to_le_bytes() {
+                项.push(值::数(q as f64));
+            }
+            let h = 机.堆.放(堆对象::元组(项));
+            Ok(值::元组(h))
+        }
+        "pack_value" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let mut 段: Vec<u8> = Vec::new();
+            if !打包值(机, 实参[0], &mut 段) {
+                return Err(错_内置);
+            }
+            let mut 项 = Vec::with_capacity(段.len());
+            for q in 段 {
+                项.push(值::数(q as f64));
+            }
+            let h = 机.堆.放(堆对象::元组(项));
+            Ok(值::元组(h))
+        }
+        "fmt_number" => {
+            if 实参.len() != 2 {
+                return Err(错_参数);
+            }
+            let x = 取数(实参[0]).ok_or(错_类型)?;
+            let 档 = 成串(机, 实参[1]);
+            let 每组 = if 档.starts_with(&键串("zh-CN.")) { 4 } else { 3 };
+            let 文 = 数成文(x);
+            let 负 = !文.is_empty() && 文[0] == '-' as u16;
+            let 点 = 文.iter().position(|&c| c == '.' as u16);
+            let 末 = 点.unwrap_or(文.len());
+            let 起点 = if 负 { 1 } else { 0 };
+            let mut 出: Vec<u16> = Vec::new();
+            if 负 {
+                出.push('-' as u16);
+            }
+            for i in 起点..末 {
+                if i > 起点 && (末 - i) % 每组 == 0 {
+                    出.push(',' as u16);
+                }
+                出.push(文[i]);
+            }
+            出.extend_from_slice(&文[末..]);
+            let h = 机.堆.放(堆对象::串(出));
+            Ok(值::串(h))
+        }
+        "校验和" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let 项们 = match 实参[0] {
+                值::元组(_) => 聚合项(机, 实参[0]).ok_or(错_类型)?,
+                _ => return Err(错_类型),
+            };
+            fn 吃(_机: &机, x: 值, c: &mut u32) -> Result<(), i32> {
+                let n = 取数(x).ok_or(错_类型)?;
+                let b = (到i32(n) & 0xFF) as u32;
+                *c ^= b;
+                for _ in 0..8 {
+                    if *c & 1 != 0 {
+                        *c = (*c >> 1) ^ 0xEDB88320;
+                    } else {
+                        *c >>= 1;
+                    }
+                }
+                Ok(())
+            }
+            let mut c: u32 = 0xFFFFFFFF;
+            for x in 项们 {
+                match x {
+                    值::元组(_) => {
+                        for y in 聚合项(机, x).ok_or(错_类型)? {
+                            吃(机, y, &mut c)?;
+                        }
+                    }
+                    _ => 吃(机, x, &mut c)?,
+                }
+            }
+            Ok(值::数((!c) as f64))
+        }
+        "bytes_view" => {
+            if 实参.len() != 3 {
+                return Err(错_参数);
+            }
+            let 源 = 实参[0];
+            let 总 = match 源 {
+                值::元组(_) | 值::数组(_) => 聚合项(机, 源).ok_or(错_类型)?.len(),
+                _ => return Err(错_类型),
+            };
+            let 起 = 取数(实参[1]).ok_or(错_类型)?;
+            let 长 = 取数(实参[2]).ok_or(错_类型)?;
+            if !起.is_finite() || 起.fract() != 0.0 || !长.is_finite() || 长.fract() != 0.0
+                || 起 < 0.0 || 长 < 0.0 || 起 + 长 > 总 as f64
+            {
+                return Err(错_内置);
+            }
+            let mut 表: Vec<(Vec<u16>, 值)> = Vec::new();
+            表.push((键串("kind"), 值::串(机.堆.放(堆对象::串(键串("view"))))));
+            表.push((键串("源"), 源));
+            表.push((键串("起"), 值::数(起)));
+            表.push((键串("长"), 值::数(长)));
+            let h = 机.堆.放(堆对象::索引(表));
+            Ok(值::索引(h))
+        }
+        "view_len" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let (_, _, 长) = 视图字段(机, 实参[0]).ok_or(错_内置)?;
+            Ok(值::数(长))
+        }
+        "view_get" => {
+            if 实参.len() != 2 {
+                return Err(错_参数);
+            }
+            let (源, 起, 长) = 视图字段(机, 实参[0]).ok_or(错_内置)?;
+            let i = 取数(实参[1]).ok_or(错_类型)?;
+            if !i.is_finite() || i.fract() != 0.0 || i < 0.0 || i >= 长 {
+                return Err(错_内置);
+            }
+            let 项 = 聚合项(机, 源).ok_or(错_类型)?;
+            let k = 起 as usize + i as usize;
+            Ok(*项.get(k).ok_or(错_内置)?)
+        }
+        "view_set" => {
+            if 实参.len() != 3 {
+                return Err(错_参数);
+            }
+            let (源, 起, 长) = 视图字段(机, 实参[0]).ok_or(错_内置)?;
+            let i = 取数(实参[1]).ok_or(错_类型)?;
+            if !i.is_finite() || i.fract() != 0.0 || i < 0.0 || i >= 长 {
+                return Err(错_内置);
+            }
+            let 源h = match 源 {
+                值::数组(h) => h,
+                _ => return Err(错_内置),
+            };
+            if !数组改(机, 源h, 起 as usize + i as usize, 实参[2]) {
+                return Err(错_内置);
+            }
+            Ok(实参[2])
+        }
         "index_new" => {
             let h = 机.堆.放(堆对象::索引(Vec::new()));
             Ok(值::索引(h))
@@ -910,10 +1235,9 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
                     Some(Some(堆对象::串(s))) => Ok(值::数(s.len() as f64)),
                     _ => Err(错_类型),
                 },
-                值::元组(h) => match 机.堆.槽.get(h.0 as usize) {
-                    Some(Some(堆对象::元组(t))) => Ok(值::数(t.len() as f64)),
-                    _ => Err(错_类型),
-                },
+                值::元组(_) | 值::数组(_) => {
+                    Ok(值::数(聚合项(机, 实参[0]).ok_or(错_类型)?.len() as f64))
+                }
                 _ => Err(错_类型),
             }
         }
@@ -1164,15 +1488,9 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 if 机.停机.is_some() {
                     break;
                 }
-                match (a, b) {
-                    (值::元组(ha), 值::元组(hb)) => {
-                        let mut 合 = Vec::new();
-                        if let Some(Some(堆对象::元组(x))) = 机.堆.槽.get(ha.0 as usize) {
-                            合.extend(x.iter().copied());
-                        }
-                        if let Some(Some(堆对象::元组(y))) = 机.堆.槽.get(hb.0 as usize) {
-                            合.extend(y.iter().copied());
-                        }
+                match (聚合项(&机, a), 聚合项(&机, b)) {
+                    (Some(mut 合), Some(乙)) => {
+                        合.extend(乙);
                         let h = 机.堆.放(堆对象::元组(合));
                         机.栈.push(值::元组(h));
                     }
@@ -1498,9 +1816,9 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                     break;
                 }
                 match t {
-                    值::元组(h) => {
+                    值::元组(_) | 值::数组(_) => {
                         let mut 出 = None;
-                        if let Some(Some(堆对象::元组(items))) = 机.堆.槽.get(h.0 as usize) {
+                        if let Some(items) = 聚合项(&机, t) {
                             let k = idx as usize;
                             if k < items.len() {
                                 出 = Some(items[k]);

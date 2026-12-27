@@ -201,7 +201,7 @@ export const 内置表 = {
   bytes_to_text: { 做: (vm, a) => {
     const 项册 = a[0].items;
     const 字节串 = [];
-    for (let i = 0; i < 项册.length; i++) 字节串.push(数.下整(项册[i].num) & 0xFF);
+    for (let i = 0; i < 项册.length; i++) 字节串.push(数.下整(vm.成数(项册[i])) & 0xFF);
     return vm.文.由宿主(Buffer.from(字节串).toString("utf8"));
   } },
   // 从标准输入读 N 个字节：交回 {字节串, 结束}。结束表示没读满（EOF 先到了）。
