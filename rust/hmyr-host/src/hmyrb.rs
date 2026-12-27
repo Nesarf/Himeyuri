@@ -212,8 +212,9 @@ pub fn 读hmyrb(字节: &[u8], 入口名: &str) -> Result<程序, i32> {
         let 参数量 = r.u16()? as usize;
         let 槽数 = r.u16()? as usize;
         let 效果数 = r.u16()? as usize;
+        let mut 效果: Vec<String> = Vec::with_capacity(效果数);
         for _ in 0..效果数 {
-            let _ = r.串()?;
+            效果.push(String::from_utf16_lossy(&r.串()?));
         }
         let 条数 = r.u32()? as usize;
         let 码起 = 码.len();
@@ -222,7 +223,7 @@ pub fn 读hmyrb(字节: &[u8], 入口名: &str) -> Result<程序, i32> {
             读指令(&mut r, op, &mut 码, &mut 串表, &mut 字面们)?;
         }
         let 码长 = 码.len() - 码起;
-        函数们.push(函数 { 名, 参数量, 槽数, 码起, 码长 });
+        函数们.push(函数 { 名, 参数量, 槽数, 效果, 码起, 码长 });
     }
     let 全局数 = r.u16()? as usize;
     for _ in 0..全局数 {

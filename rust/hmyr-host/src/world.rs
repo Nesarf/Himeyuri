@@ -432,6 +432,13 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
             字们.push((键串("结束"), 值::布尔(结束)));
             Ok(新记录(机, 字们))
         }
+        "thr_spawn" => {
+            // Rust 这一侧还没有源码解释器来跑 worker 的源脚本，于是线程起不来：
+            // 交回 -1（一个无效句柄），与 JS 那里 spawn 失败同一个选择。
+            Ok(值::数(-1.0))
+        }
+        "thr_join" | "thr_cancel" => Err(错_内置),
+        "thr_count" => Ok(值::数(0.0)),
         "run_program" => {
             let 命令 = 取串实参(机, 实参, 0);
             if 命令.is_empty() {

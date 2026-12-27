@@ -86,6 +86,32 @@ if (!有cargo) {
        "status=" + r.status + " err=" + JSON.stringify(String(r.stderr || "").trim()));
   }
 
+  // 效果检查：被调者声明的效果不能比调用者多；带效果的内置也要在调用者效果里出现。
+  {
+    const 跑源 = (名, 文, 入口 = "main") => {
+      const 路 = 写源(名 + ".hmoca", 文);
+      const 层 = loadUnit(路);
+      if (!层.ok) return { 编错: JSON.stringify(层.diagnostics.errors.map((e) => e.code)) };
+      const 码路 = path.join(临, 名 + ".hmyrb");
+      fs.writeFileSync(码路, 编法(层));
+      const r = spawnSync(可执行, [码路, 入口], { encoding: "utf8", timeout: 60000 });
+      return { status: r.status, out: String(r.stdout || "").trim(), err: String(r.stderr || "").trim() };
+    };
+    const 未声明 = 跑源("eff-no", "fn f() -> Int 效果串(file) {\n  return 7\n}\nfn main() -> Int {\n  return f()\n}\n");
+    ok("未声明效果调带效果函数：退出码 15", 未声明.status === 15 && 未声明.err.includes("error 15"),
+       JSON.stringify(未声明));
+    const 已声明 = 跑源("eff-yes", "fn f() -> Int 效果串(file) {\n  return 7\n}\nfn main() -> Int 效果串(file) {\n  return f()\n}\n");
+    ok("声明了效果就能调：退出码 0、输出 7", 已声明.status === 0 && 已声明.out === "7", JSON.stringify(已声明));
+    const 内置未声明 = 跑源("eff-bi", "fn main() -> Int {\n  return len(read_text(\"no-such-file\"))\n}\n");
+    ok("未声明 file 调 read_text：退出码 15", 内置未声明.status === 15, JSON.stringify(内置未声明));
+
+    const 样本 = path.join(临, "eff.txt");
+    fs.writeFileSync(样本, "hello");
+    const 样本p = 样本.split(path.sep).join("/");
+    const 读 = 跑源("eff-read", "fn main() -> Int 效果串(file) {\n  return len(read_text(\"" + 样本p + "\"))\n}\n");
+    ok("声明了 file 就能 read_text：退出码 0、输出 5", 读.status === 0 && 读.out === "5", JSON.stringify(读));
+  }
+
   fs.rmSync(临, { recursive: true, force: true });
 }
 

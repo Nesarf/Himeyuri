@@ -219,6 +219,7 @@ const 错_参数: i32 = 11;
 const 错_深度: i32 = 12;
 const 错_内置: i32 = 13;
 const 错_不可写: i32 = 14;
+const 错_效果: i32 = 15;
 
 // 与 src/vm.mjs 的 深限 同一条规矩：默认 500 层。
 const 深限: usize = 500;
@@ -227,6 +228,7 @@ struct 函数 {
     名: Vec<u16>,
     参数量: usize,
     槽数: usize,
+    效果: Vec<String>,
     码起: usize,
     码长: usize,
 }
@@ -237,12 +239,14 @@ struct 保存帧 {
     pc: usize,
     槽: Vec<值>,
     槽可写: Vec<bool>,
+    效果: Vec<String>,
     栈: Vec<值>,
 }
 
 struct 机 {
     槽: Vec<值>,
     槽可写: Vec<bool>,
+    效果: Vec<String>,
     字面池: Vec<值>,
     栈: Vec<值>,
     全局: Vec<(Vec<u16>, 值)>,
@@ -791,6 +795,17 @@ fn 调区方法(机: &mut 机, 主: 值, 名: &[u16], 参: &[值]) -> Result<值
     }
 
     Err(错_内置)
+}
+
+// 内置那一侧带效果的名字（照 src/vm-builtins.mjs）；其余内置没有效果。
+fn 内置效果(名: &str) -> Option<&'static str> {
+    match 名 {
+        "thr_spawn" | "thr_cancel" => Some("thread"),
+        "read_bytes" | "write_text" | "write_bytes" | "read_line" | "read_lines" | "read_text" | "file_exists"
+        | "read_dir" | "is_dir" => Some("file"),
+        "chdir" | "run_program" | "print_err" | "argv" => Some("process"),
+        _ => None,
+    }
 }
 
 fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> {
@@ -1429,6 +1444,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
     let mut 机 = 机 {
         槽: vec![值::空; 入口.槽数],
         槽可写: vec![true; 入口.槽数],
+        效果: 入口.效果.clone(),
         字面池,
         栈: Vec::new(),
         全局: Vec::new(),
@@ -1663,6 +1679,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                         机.码长 = 保存.码长;
                         机.槽 = 保存.槽;
                         机.槽可写 = 保存.槽可写;
+                        机.效果 = 保存.效果;
                         机.栈 = 保存.栈;
                         机.栈.push(v);
                         pc = 保存.pc;
@@ -2031,6 +2048,19 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                     机.停机 = Some(错_参数);
                     break;
                 }
+                // 效果：被调者声明的不能比调用者声明的多（realtime 是档位，不沿调用链传）。
+                for 效 in &被调.效果 {
+                    if 效 == "realtime" {
+                        continue;
+                    }
+                    if !机.效果.iter().any(|x| x == 效) {
+                        机.停机 = Some(错_效果);
+                        break;
+                    }
+                }
+                if 机.停机.is_some() {
+                    break;
+                }
                 if 机.栈.len() < n {
                     机.停机 = Some(错_栈下溢);
                     break;
@@ -2045,6 +2075,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                     for i in 0..n {
                         机.槽[i] = 实参[i];
                     }
+                    机.效果 = 被调.效果.clone();
                     机.栈 = Vec::new();
                     机.码起 = 被调.码起;
                     机.码长 = 被调.码长;
@@ -2059,6 +2090,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                 let 实参: Vec<值> = 机.栈.drain(起参..).collect();
                 let 旧槽 = std::mem::replace(&mut 机.槽, vec![值::空; 被调.槽数]);
                 let 旧可写 = std::mem::replace(&mut 机.槽可写, vec![true; 被调.槽数]);
+                let 旧效果 = std::mem::replace(&mut 机.效果, 被调.效果.clone());
                 for i in 0..n {
                     机.槽[i] = 实参[i];
                 }
@@ -2069,6 +2101,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                     pc: pc + 1,
                     槽: 旧槽,
                     槽可写: 旧可写,
+                    效果: 旧效果,
                     栈: 旧栈,
                 });
                 机.码起 = 被调.码起;
@@ -2091,6 +2124,13 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                 let 起参 = 机.栈.len() - n;
                 let 实参: Vec<值> = 机.栈.drain(起参..).collect();
                 let 名 = 串表[o..o + l].to_vec();
+                let 名文 = String::from_utf16_lossy(&名);
+                if let Some(效) = 内置效果(&名文) {
+                    if !机.效果.iter().any(|x| x == 效) {
+                        机.停机 = Some(错_效果);
+                        break;
+                    }
+                }
                 match 内置调用(&mut 机, &名, &实参) {
                     Ok(v) => {
                         机.栈.push(v);
@@ -2323,6 +2363,7 @@ pub extern "C" fn run(ptr: *const u32, words: u32, slots: u32, strs: *const u16,
         名: "main".encode_utf16().collect(),
         参数量: 0,
         槽数: slots as usize,
+        效果: Vec::new(),
         码起: 0,
         码长: 码.len(),
     }];
@@ -2369,6 +2410,7 @@ fn 解程序(w: &[u32], 串表: &[u16]) -> Result<(Vec<函数>, usize, Vec<指�
             名: 串表[o..o + l].to_vec(),
             参数量: b[2] as usize,
             槽数: b[3] as usize,
+            效果: Vec::new(),
             码起,
             码长,
         });
