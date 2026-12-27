@@ -52,6 +52,46 @@ int main(int argc, char **argv) {
   }
   printf("chdir_missing=%d\n", p->切目录("/no/such/directory/xyz"));
 
+  {
+    Hmyr执行结果 果;
+    const char *const 参[] = { "-e", "process.stdout.write('hi');process.stderr.write('err');process.exit(3)" };
+    memset(&果, 0, sizeof 果);
+    printf("exec_ok=%d\n", p->执行("node", 参, 2, 15000, NULL, &果));
+    printf("exec_code=%d\n", 果.退出码);
+    打hex("exec_out", 果.输出);
+    打hex("exec_err", 果.错误);
+    printf("exec_timeout=%d\n", 果.超时);
+    printf("exec_errname=%s\n", 果.错误码[0] ? 果.错误码 : "-");
+    p->释放结果(&果);
+  }
+  {
+    Hmyr执行结果 果;
+    memset(&果, 0, sizeof 果);
+    printf("enoent_ok=%d\n", p->执行("no-such-program-xyz", NULL, 0, 5000, NULL, &果));
+    printf("enoent_code=%d\n", 果.退出码);
+    printf("enoent_errname=%s\n", 果.错误码[0] ? 果.错误码 : "-");
+    p->释放结果(&果);
+  }
+  {
+    Hmyr执行结果 果;
+    const char *const 参[] = { "-e", "setTimeout(function(){}, 10000)" };
+    memset(&果, 0, sizeof 果);
+    printf("timeout_ok=%d\n", p->执行("node", 参, 2, 400, NULL, &果));
+    printf("timeout_flag=%d\n", 果.超时);
+    printf("timeout_code=%d\n", 果.退出码);
+    printf("timeout_errname=%s\n", 果.错误码[0] ? 果.错误码 : "-");
+    p->释放结果(&果);
+  }
+  if (argc > 1) {
+    Hmyr执行结果 果;
+    const char *const 参[] = { "-e", "process.stdout.write(process.cwd())" };
+    memset(&果, 0, sizeof 果);
+    printf("cwdexec_ok=%d\n", p->执行("node", 参, 2, 15000, argv[1], &果));
+    打hex("cwdexec_out", 果.输出);
+    printf("cwdexec_errname=%s\n", 果.错误码[0] ? 果.错误码 : "-");
+    p->释放结果(&果);
+  }
+
   for (i = 0; i < 4; i++) 成员[i].在 = 0;
   printf("member_count=%zu\n", hmyr_进程成员表(p, 成员, 4));
   for (i = 0; i < 4; i++) printf("member_%zu=%s.%s:%d\n", i, 成员[i].组, 成员[i].员, 成员[i].在);
@@ -66,6 +106,7 @@ int main(int argc, char **argv) {
     printf("empty_args_empty=%d\n", 空表 == NULL && 空数 == 0);
     printf("empty_cwd_null=%d\n", 空->当前目录() ? 0 : 1);
     printf("empty_chdir=%d\n", 空->切目录("x"));
+    printf("empty_exec=%d\n", 空->执行("x", NULL, 0, 1000, NULL, NULL));
     hmyr_进程成员表(空, 空成员, 4);
     printf("empty_members_present=%d\n",
            空成员[0].在 + 空成员[1].在 + 空成员[2].在 + 空成员[3].在);
