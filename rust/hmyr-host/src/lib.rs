@@ -6,6 +6,7 @@
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 mod decimal;
+pub mod hmyrb;
 pub mod ucd;
 pub mod unicode;
 use decimal::{数成文, 文本成数};
@@ -168,6 +169,8 @@ enum 指令 {
     调函数(u32, u32, u32),
     调内置(u32, u32, u32),
     调方法(u32, u32, u32),
+    压空,
+    压布尔(bool),
 }
 
 const 错_除零: i32 = 1;
@@ -1463,6 +1466,14 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 机.栈.push(值::布尔(r));
                 pc += 1;
             }
+            指令::压空 => {
+                机.栈.push(值::空);
+                pc += 1;
+            }
+            指令::压布尔(b) => {
+                机.栈.push(值::布尔(b));
+                pc += 1;
+            }
             指令::弃 => {
                 机.弹();
                 if 机.停机.is_some() {
@@ -2079,6 +2090,11 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
         }
     }
     (机.停机.unwrap_or(0), 0.0)
+}
+
+/// 给原生命令行那一侧用的最短数字文本（与 JS String(x) 同一份规则）。
+pub fn 数到文(x: f64) -> String {
+    String::from_utf16_lossy(&数成文(x))
 }
 
 /* ---------- 给 JS 那一侧的入口（wasm） ---------- */

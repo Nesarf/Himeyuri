@@ -1,0 +1,94 @@
+// 启动器 hmyr-cli：读一份 JS 编译出来的 .hmyrb，在 Rust 宿主里跑，与 JS 虚拟机对答案。
+//
+// 这一份同时钉住 hmyrb.rs 的读入器（操作码表、立即数、常量值展开成 压空/压布尔/组/记录）
+// 与 hmyr-cli 的输出约定（stdout 是结果的最短数字文本，错误走 stderr 与退出码）。
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { spawnSync } from "node:child_process";
+import { loadUnit } from "../src/loader.mjs";
+import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
+import { 写程序 } from "../src/code-file.mjs";
+import { 跑字节码 } from "../src/vm.mjs";
+import { 本机能力 } from "../src/capabilities.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+let passed = 0, failed = 0;
+const ok = (label, condition, detail = "") => {
+  if (condition) { passed++; console.log("  通过  " + label); }
+  else { failed++; console.log("  不通过  " + label + (detail ? "  " + detail : "")); }
+};
+
+const 有cargo = (() => {
+  try { return spawnSync("cargo", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+})();
+const 工具 = path.join(ROOT, "rust", "hmyr-cli", "Cargo.toml");
+const 可执行 = path.join(ROOT, "rust", "hmyr-cli", "target", "release", process.platform === "win32" ? "hmyr-cli.exe" : "hmyr-cli");
+
+ok("rust/hmyr-cli/Cargo.toml 在盘上", fs.existsSync(工具));
+
+if (!有cargo) {
+  console.log("  跳过：没有 cargo");
+} else {
+  const 编 = spawnSync("cargo", ["build", "--release", "--manifest-path", 工具], { encoding: "utf8", timeout: 300000 });
+  ok("cargo build 成功", 编.status === 0, String(编.stderr || "").slice(-400));
+  ok("release 可执行在盘上", fs.existsSync(可执行), 可执行);
+
+  const 临 = path.join(ROOT, "rust", "hmyr-cli", "target", "cli-test-" + process.pid);
+  fs.rmSync(临, { recursive: true, force: true });
+  fs.mkdirSync(临, { recursive: true });
+  const 写源 = (名, 文) => { const p = path.join(临, 名); fs.writeFileSync(p, 文); return p; };
+  const 编法 = (u) => 写程序(合并程序(
+    u.order.map((f) => 编译模块(u.modules.get(f))),
+    编译模块(u.modules.get(u.order[u.order.length - 1])),
+  ));
+
+  const 例 = [
+    ["hello", path.join(ROOT, "examples/hello.hmoca"), 5],
+    ["while 与赋值", 写源("w.hmoca", "fn main() -> Int {\n  var i = 0\n  while i < 3 {\n    i = i + 1\n  }\n  return i\n}\n"), 3],
+    ["记录", 写源("r.hmoca", "fn main() -> Int {\n  let r = {a: 1}\n  return r.a\n}\n"), 1],
+    ["算术：2 + 3 * 4", 写源("a.hmoca", "fn main() -> Int {\n  return 2 + 3 * 4\n}\n"), 14],
+  ];
+
+  for (const [名, 源路, 期望] of 例) {
+    const 层 = loadUnit(源路);
+    if (!层.ok) { ok(名 + "：源能编译", false, JSON.stringify(层.diagnostics.errors.map((e) => e.code))); continue; }
+    const 码路 = path.join(临, 名.replace(/\W+/g, "-") + ".hmyrb");
+    let 写错 = "";
+    try { fs.writeFileSync(码路, 编法(层)); } catch (e) { 写错 = e.message; }
+    ok(名 + "：写出 .hmyrb", 写错 === "", 写错);
+    if (写错) continue;
+
+    const r = spawnSync(可执行, [码路, "main"], { encoding: "utf8", timeout: 60000 });
+    const 出 = String(r.stdout || "").trim();
+    let js值 = null;
+    try { const j = 跑字节码(层, { capabilities: 本机能力(), write: () => {} }).调用("main", [], null); if (j.ok) js值 = j.值; } catch { /* JS 侧自己的错另外看 */ }
+    ok(名 + "：hmyr-cli 退出 0、输出 " + 期望, r.status === 0 && 出 === String(期望),
+       "status=" + r.status + " out=" + JSON.stringify(出) + " err=" + JSON.stringify(String(r.stderr || "").trim()));
+    ok(名 + "：与 JS 虚拟机同答案", js值 === Number(出) && Number(出) === 期望, "JS=" + JSON.stringify(js值) + " Rust=" + JSON.stringify(出));
+  }
+
+  // 入口函数不存在：退出码非 0，stderr 以 error 开头。
+  {
+    const 层 = loadUnit(path.join(ROOT, "examples/hello.hmoca"));
+    const 码路 = path.join(临, "entry.hmyrb");
+    fs.writeFileSync(码路, 编法(层));
+    const r = spawnSync(可执行, [码路, "nope"], { encoding: "utf8", timeout: 60000 });
+    ok("入口不存在时退出码非 0 且 stderr 以 error 开头", r.status !== 0 && String(r.stderr || "").startsWith("error"),
+       "status=" + r.status + " err=" + JSON.stringify(String(r.stderr || "").trim()));
+  }
+  // 不是 HMYRB 文件：错码 6（编码）与退出码 6。
+  {
+    const 码路 = path.join(临, "bad.hmyrb");
+    fs.writeFileSync(码路, "not a bytecode file");
+    const r = spawnSync(可执行, [码路], { encoding: "utf8", timeout: 60000 });
+    ok("不是 HMYRB 文件时退出码 6", r.status === 6 && String(r.stderr || "").includes("error 6"),
+       "status=" + r.status + " err=" + JSON.stringify(String(r.stderr || "").trim()));
+  }
+
+  fs.rmSync(临, { recursive: true, force: true });
+}
+
+console.log("");
+console.log(passed + " passed, " + failed + " failed");
+process.exit(failed === 0 ? 0 : 1);
