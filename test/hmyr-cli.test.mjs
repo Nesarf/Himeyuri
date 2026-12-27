@@ -48,6 +48,8 @@ if (!有cargo) {
     ["while 与赋值", 写源("w.hmoca", "fn main() -> Int {\n  var i = 0\n  while i < 3 {\n    i = i + 1\n  }\n  return i\n}\n"), 3],
     ["记录", 写源("r.hmoca", "fn main() -> Int {\n  let r = {a: 1}\n  return r.a\n}\n"), 1],
     ["算术：2 + 3 * 4", 写源("a.hmoca", "fn main() -> Int {\n  return 2 + 3 * 4\n}\n"), 14],
+    ["顶层常量先跑：const X = 40", 写源("top1.hmoca", "const X = 40\nfn main() -> Int {\n  return X + 2\n}\n"), 42],
+    ["顶层常量连用：const B = A * 4", 写源("top2.hmoca", "const A = 3\nconst B = A * 4\nfn main() -> Int {\n  return B\n}\n"), 12],
   ];
 
   for (const [名, 源路, 期望] of 例) {
@@ -66,6 +68,26 @@ if (!有cargo) {
     ok(名 + "：hmyr-cli 退出 0、输出 " + 期望, r.status === 0 && 出 === String(期望),
        "status=" + r.status + " out=" + JSON.stringify(出) + " err=" + JSON.stringify(String(r.stderr || "").trim()));
     ok(名 + "：与 JS 虚拟机同答案", js值 === Number(出) && Number(出) === 期望, "JS=" + JSON.stringify(js值) + " Rust=" + JSON.stringify(出));
+  }
+
+  // 入口不是 main 时不跑顶层段：顶层常量初始化里的 print 不该出现。
+  {
+    const 源路 = 写源("topside.hmoca", "fn side() -> Int {\n  print(\"TOP\" + chr(10))\n  return 1\n}\nconst X = side()\nfn other() -> Int {\n  return 7\n}\nfn main() -> Int {\n  return X\n}\n");
+    const 层 = loadUnit(源路);
+    if (!层.ok) {
+      ok("顶层段副作用样本能编译", false, JSON.stringify(层.diagnostics.errors.map((e) => e.code)));
+    } else {
+      const 码路 = path.join(临, "topside.hmyrb");
+      fs.writeFileSync(码路, 编法(层));
+      const 别的 = spawnSync(可执行, [码路, "other"], { encoding: "utf8", timeout: 60000 });
+      ok("入口 other：顶层段没跑、输出只有 7", 别的.status === 0 && String(别的.stdout || "").trim() === "7",
+         "status=" + 别的.status + " out=" + JSON.stringify(String(别的.stdout || "").trim()));
+      const 主的 = spawnSync(可执行, [码路, "main"], { encoding: "utf8", timeout: 60000 });
+      const 行 = String(主的.stdout || "").trim().split(/\r?\n/);
+      ok("入口 main：顶层段先跑，输出 TOP 再返回 1",
+         主的.status === 0 && 行.length === 2 && 行[0] === "TOP" && 行[1] === "1",
+         "status=" + 主的.status + " out=" + JSON.stringify(String(主的.stdout || "").trim()));
+    }
   }
 
   // 入口函数不存在：退出码非 0，stderr 以 error 开头。

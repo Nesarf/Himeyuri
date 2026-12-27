@@ -1483,6 +1483,39 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
         码长: 入口.码长,
         返回栈: Vec::new(),
     };
+    // 顶层常量段：JS 在第一次调 main 之前先跑一遍 __hmyr_top__（src/vm.mjs），
+    // 只在程序有顶层 const/var（编译时生成了这一段）时存在。返回值丢掉，
+    // 全局与堆留给 main —— 所以两段共用同一台机，而不是各起一台。
+    let 入口名 = String::from_utf16_lossy(&入口.名);
+    if 入口名 == "main" {
+        let 顶层名: Vec<u16> = "__hmyr_top__".encode_utf16().collect();
+        if let Some(顶) = 函数们.iter().find(|f| f.名 == 顶层名) {
+            机.槽 = vec![值::空; 顶.槽数];
+            机.槽可写 = vec![true; 顶.槽数];
+            机.效果 = 顶.效果.clone();
+            机.码起 = 顶.码起;
+            机.码长 = 顶.码长;
+            机.栈.clear();
+            机.返回栈.clear();
+            let (码, _值) = 执行到停(&mut 机, 函数们, 码, 串表, false);
+            if 码 != 0 {
+                return (码, 0.0);
+            }
+            机.槽 = vec![值::空; 入口.槽数];
+            机.槽可写 = vec![true; 入口.槽数];
+            机.效果 = 入口.效果.clone();
+            机.码起 = 入口.码起;
+            机.码长 = 入口.码长;
+            机.栈.clear();
+            机.返回栈.clear();
+            机.停机 = None;
+        }
+    }
+    执行到停(&mut 机, 函数们, 码, 串表, true)
+}
+
+// 要数 = false 的那一份给顶层段用：它返回 nil，值丢掉，不要求是数。
+fn 执行到停(机: &mut 机, 函数们: &[函数], 码: &[指令], 串表: &[u16], 要数: bool) -> (i32, f64) {
     let mut pc: usize = 0;
     loop {
         if 机.停机.is_some() {
@@ -1585,15 +1618,15 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                 if 机.停机.is_some() {
                     break;
                 }
-                match (聚合项(&机, a), 聚合项(&机, b)) {
+                match (聚合项(机, a), 聚合项(机, b)) {
                     (Some(mut 合), Some(乙)) => {
                         合.extend(乙);
                         let h = 机.堆.放(堆对象::元组(合));
                         机.栈.push(值::元组(h));
                     }
                     _ if matches!(a, 值::串(_)) || matches!(b, 值::串(_)) => {
-                        let mut 文 = 成串(&机, a);
-                        文.extend(成串(&机, b));
+                        let mut 文 = 成串(机, a);
+                        文.extend(成串(机, b));
                         let h = 机.堆.放(堆对象::串(文));
                         机.栈.push(值::串(h));
                     }
@@ -1705,6 +1738,9 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                         pc = 保存.pc;
                     }
                     None => {
+                        if !要数 {
+                            return (0, 0.0);
+                        }
                         return match v {
                             值::数(n) => (0, n),
                             _ => (错_类型, 0.0),
@@ -1718,7 +1754,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                 if 机.停机.is_some() {
                     break;
                 }
-                let r = 相等(&机, a, b);
+                let r = 相等(机, a, b);
                 let 运算 = 码[起 + pc];
                 机.栈.push(值::布尔(if matches!(运算, 指令::等) { r } else { !r }));
                 pc += 1;
@@ -1916,7 +1952,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                 match t {
                     值::元组(_) | 值::数组(_) => {
                         let mut 出 = None;
-                        if let Some(items) = 聚合项(&机, t) {
+                        if let Some(items) = 聚合项(机, t) {
                             let k = idx as usize;
                             if k < items.len() {
                                 出 = Some(items[k]);
@@ -2151,7 +2187,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                         break;
                     }
                 }
-                match 内置调用(&mut 机, &名, &实参) {
+                match 内置调用(机, &名, &实参) {
                     Ok(v) => {
                         机.栈.push(v);
                         机.可能收();
@@ -2185,7 +2221,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                     break;
                 }
                 let 名 = &串表[o..o + l];
-                match 调区方法(&mut 机, 主, 名, &参) {
+                match 调区方法(机, 主, 名, &参) {
                     Ok(v) => {
                         机.栈.push(v);
                         机.可能收();
