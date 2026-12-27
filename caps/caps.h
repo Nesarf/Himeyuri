@@ -410,6 +410,42 @@ const Hmyr进程能力 *hmyr_空进程能力(void);
 /* 进程组的四格成员：argv、exec、chdir、cwd。 */
 size_t hmyr_进程成员表(const Hmyr进程能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
+/* --- Unicode 组：归一化、大小写、字母与记号 ------------------------------
+ *
+ * 与 capabilities.mjs 的 unicode 组对应：normalize、upper、lower、isLetter、isMark。
+ * 五格都是纯函数 —— 不读进程、不碰文件、不看时间，只查一张随宿主来的表。
+ * 表就是 vm/ucd-*.h 那几份（与 C 那台 VM 同一份数据）。
+ *
+ * 串是 UTF-8 的 C 串；交回的结果是 malloc 出来的（空能力交回 NULL），
+ * 所以也有一条 释放。
+ *
+ * isLetter / isMark 是「串里含不含」：与 JS 的 /\p{L}/u.test(s) 同一个问法。
+ */
+
+typedef struct {
+  const char *const *声明;
+  int 声明数;
+
+  /* NFC 归一化。交回 malloc 串，失败 NULL。 */
+  char *(*归一)(const char *s);
+
+  /* 大小写映射：逐码点查表（含词尾 sigma 那一条规则）。交回 malloc 串。 */
+  char *(*大写)(const char *s);
+  char *(*小写)(const char *s);
+
+  /* 串里含不含一个 L* 类 / M* 类的码点。 */
+  int (*是字母)(const char *s);
+  int (*是记号)(const char *s);
+
+  void (*释放)(char *s);
+} HmyrUnicode能力;
+
+const HmyrUnicode能力 *hmyr_默认Unicode能力(void);
+const HmyrUnicode能力 *hmyr_空Unicode能力(void);
+
+/* Unicode 组的五格成员：normalize、upper、lower、isLetter、isMark。 */
+size_t hmyr_Unicode成员表(const HmyrUnicode能力 *能力, Hmyr能力成员 *出, size_t 容量);
+
 #ifdef __cplusplus
 }
 #endif
