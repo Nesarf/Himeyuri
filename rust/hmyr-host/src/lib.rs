@@ -6,6 +6,8 @@
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 mod decimal;
+mod ucd;
+mod unicode;
 use decimal::{数成文, 文本成数};
 
 static 收集次数: AtomicU32 = AtomicU32::new(0);
@@ -400,6 +402,32 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
             }
             let h = 机.堆.放(堆对象::元组(项));
             Ok(值::元组(h))
+        }
+        "to_upper" | "to_lower" | "nfc" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let s = 成串(机, 实参[0]);
+            let r = match 名文.as_str() {
+                "to_upper" => unicode::大写(&s),
+                "to_lower" => unicode::小写(&s),
+                _ => unicode::归一(&s),
+            };
+            let h = 机.堆.放(堆对象::串(r));
+            Ok(值::串(h))
+        }
+        "is_letter" | "is_mark" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let s = 成串(机, 实参[0]);
+            let cps = unicode::码点们(&s);
+            let r = if 名文 == "is_letter" {
+                cps.iter().any(|&c| unicode::是字母码点(c))
+            } else {
+                cps.iter().any(|&c| unicode::是记号码点(c))
+            };
+            Ok(值::布尔(r))
         }
         "位与" | "位或" | "位异或" | "位右移" | "位加" | "位循环右移" | "位循环左移" | "位非" => {
             let 几参 = if 名文 == "位非" { 1 } else { 2 };

@@ -11,6 +11,7 @@
 //
 // 2026-12-28 第十节：成串（str）、字符串拼接与完整相等判断。
 // 第十一节：赋值、非、尾调用复用帧、split、位运算八项。
+// 第十二节：Unicode 五个内置（to_upper、to_lower、nfc、is_letter、is_mark）。
 // 每条程序把结果用「等 + 假跳」翻成 111/222 返回，因为顶层返回值只接数值。
 import fs from "node:fs";
 import path from "node:path";
@@ -591,6 +592,48 @@ console.log("十一、赋值、非、尾调用、split 与位运算");
   试("位与 布尔当数：true & 1 = 1", 码([["常量", 1], ["常量", 1], ["等"], ["常量", 1], ["调内置", "位与", 2], ["返回"]]), 1);
   const 位少 = 编程序(码([["常量", 1], ["调内置", "位与", 1], ["返回"]]));
   ok("位与少参数交回错码 11", 位少.st === 11, "st=" + 位少.st);
+}
+
+console.log("十二、Unicode：大小写、NFC、字母与记号");
+{
+  const 试 = (名, 函们, 期望) => {
+    const r = 编程序(函们);
+    const j = JS跑程序(函们);
+    ok(名, r.st === 0 && j.ok === true && r.值 === j.值 && r.值 === 期望,
+       "Rust=" + JSON.stringify(r) + " · JS=" + JSON.stringify(j));
+  };
+  const 码 = (码行, 槽数 = 1) => [{ 名: "main", 参数量: 0, 槽数, 码: 码行 }];
+  const 判 = (表达式) => [...表达式, ["假跳", 表达式.length + 3], ["常量", 111], ["返回"], ["常量", 222], ["返回"]];
+  const 是 = (名, 表达式) => 试(名, 码(判(表达式)), 111);
+  const 否 = (名, 表达式) => 试(名, 码(判(表达式)), 222);
+  const 上 = (s) => [["常量串", s], ["调内置", "to_upper", 1]];
+  const 下 = (s) => [["常量串", s], ["调内置", "to_lower", 1]];
+  const 归 = (s) => [["常量串", s], ["调内置", "nfc", 1]];
+  const 串是 = (名, 表达式, 期望串) => 是(名, [...表达式, ["常量串", 期望串], ["等"]]);
+
+  串是("to_upper(\"Hello\") = \"HELLO\"", 上("Hello"), "HELLO");
+  串是("to_upper(\"straße\") = \"STRASSE\"", 上("straße"), "STRASSE");
+  串是("to_lower(\"HELLO\") = \"hello\"", 下("HELLO"), "hello");
+  串是("to_lower 词尾 sigma：ΑΣ = ας", 下("ΑΣ"), "ας");
+  串是("to_lower 词中 sigma：ΣΑ = σα", 下("ΣΑ"), "σα");
+  串是("to_lower(İ) = i 加组合点", 下("\u0130"), "i\u0307");
+  串是("to_upper 代理对：Deseret 小写转大写", 上(String.fromCodePoint(0x10428)), String.fromCodePoint(0x10400));
+  串是("to_upper 数先成串：123", [["常量", 123], ["调内置", "to_upper", 1]], "123");
+  串是("nfc(e + 组合尖音符) = é", 归("e\u0301"), "\u00e9");
+  串是("nfc 已是 NFC 不变", 归("\u00e9"), "\u00e9");
+  串是("nfc 韩文：L + V 合成 가", 归(String.fromCharCode(0x1100, 0x1161)), String.fromCharCode(0xAC00));
+  串是("nfc 韩文：L + V + T 合成 각", 归(String.fromCharCode(0x1100, 0x1161, 0x11A8)), String.fromCharCode(0xAC01));
+
+  是("is_letter(\"A\") 为真", [["常量串", "A"], ["调内置", "is_letter", 1]]);
+  否("is_letter(\"1\") 为假", [["常量串", "1"], ["调内置", "is_letter", 1]]);
+  是("is_letter(\"中\") 为真", [["常量串", "中"], ["调内置", "is_letter", 1]]);
+  是("is_letter(\"!a\") 为真（含字母）", [["常量串", "!a"], ["调内置", "is_letter", 1]]);
+  否("is_letter(\"\") 为假", [["常量串", ""], ["调内置", "is_letter", 1]]);
+  是("is_mark(组合尖音符) 为真", [["常量串", "\u0301"], ["调内置", "is_mark", 1]]);
+  否("is_mark(\"a\") 为假", [["常量串", "a"], ["调内置", "is_mark", 1]]);
+
+  const 少 = 编程序(码([["调内置", "to_upper", 0], ["返回"]]));
+  ok("to_upper 少参数交回错码 11", 少.st === 11, "st=" + 少.st);
 }
 
 console.log("");
