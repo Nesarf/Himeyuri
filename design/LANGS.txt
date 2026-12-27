@@ -233,15 +233,15 @@
 
   ・adapter.mjs core 4
   ・bits.mjs core 1
-  ・bytecode.mjs core 1
-  ・capabilities.mjs core 1
-  ・cc.mjs core 1
-  ・code-file.mjs core 1
+  ・bytecode.mjs core 不迁
+  ・capabilities.mjs core 不迁
+  ・cc.mjs core 不迁
+  ・code-file.mjs core 不迁
   ・decimal.mjs core 2
   ・diagnostics.mjs core 不迁
   ・embed.mjs tool
   ・eval.mjs core 4
-  ・expand.mjs core 1
+  ・expand.mjs core 不迁
   ・f64.mjs core 2
   ・format.mjs tool
   ・ittgn.mjs tool
@@ -258,11 +258,11 @@
   ・realtime-check.mjs tool
   ・redact.mjs tool
   ・reflect.mjs tool
-  ・resolve.mjs core 1
+  ・resolve.mjs core 不迁
   ・subset-lex.mjs core 3
-  ・subset-parse.mjs core 1
+  ・subset-parse.mjs core 不迁
   ・text-impl.mjs core 2
-  ・text.mjs core 1
+  ・text.mjs core 不迁
   ・thr-worker-min.mjs tool
   ・thr-worker-vm.mjs tool
   ・thr-worker.mjs tool
@@ -271,7 +271,7 @@
   ・vm-values.mjs core 不迁
   ・vm.mjs core 4
   ・zip-writer.mjs tool
-  ・zone-check.mjs core 1
+  ・zone-check.mjs core 不迁
 
   三十个 core、十一个 tool。这张表与 tools/runtime-path.mjs 的「工具册」
   不是一个集合，两者也不要合并：工具册问的是「它会不会出现在跑程序的路径
@@ -309,6 +309,15 @@
   items 数组与两个 getter，调用方直接读 .items / .errors）。第五件 owned-state.mjs 迁了：
   转移表 → rust/owned-state/（wasm 439 字节），状态与动作的名字、错句表、合并 留在 JS；
   判据 test/owned-state.test.mjs 十一项全过。
+
+  批 1 收束（2026-12-18）：十四件里三件迁了（bits、units、owned-state），其余十一件标了不迁。
+  「不迁」的口径是今天这一条 wasm 路：要有能离开 JS 对象图的算法或数据。不迁的十一件分三类 ——
+  宿主对象容器（vm-values、diagnostics：class 造形状，调用方读 .tag / .items）、
+  宿主接口的粘合（capabilities、cc：node: 模块与 spawnSync）、
+  对象图上的逻辑（text、expand、resolve、code-file、zone-check、bytecode、subset-parse：
+  AST、记号、程序对象或宿主串原语的薄包装 —— 迁过去要先改值的表示，不只是换语言）。
+  下一批（批 2：decimal、f64、loader-checks、numbers、owned-check、text-impl）里
+  f64 与 decimal 是纯数值算法，先看它们。
 
 这一份怎么被检查
 --------------------------------------------------------------------
