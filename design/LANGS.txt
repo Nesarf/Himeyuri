@@ -31,9 +31,9 @@
   与 .git；行数是文件全文按换行切开的段数。同一条口径写在 tools/check-langs.mjs
   里，判据与本表共用它，所以两边不会各自漂。
 
-    JS（.mjs）     362 个文件   50,491 行
+    JS（.mjs）     362 个文件   50,499 行
       test/        237          29,533      测试脚手架
-      src/          41          10,666      宿主参考实现
+      src/          41          10,674      宿主参考实现
       tools/        73           9,066      工具链与发行
       bin/self/conformance/bench/kpb/      11           1,226
 
@@ -56,8 +56,9 @@
       baselib/       2             104     基础库（形状见 design/BASELIB.txt；
                                             baselib.h 那三十九行接口按 .h 不计的先例不算）
 
-    Rust（.rs）      2 个文件        118 行    批 1 迁走的两件：位模式那一对（rust/bits/）
-                                               与码元序列的切拼比码点（rust/units/），都编成 wasm
+    Rust（.rs）      3 个文件        165 行    批 1 迁走的三件：位模式那一对（rust/bits/）、
+                                               码元序列的切拼比码点（rust/units/）、owned 的转移表
+                                               （rust/owned-state/），都编成 wasm
 
     Python         4 个文件        747 行     deps/ 的窗口探测与图像
 
@@ -237,7 +238,7 @@
   ・cc.mjs core 1
   ・code-file.mjs core 1
   ・decimal.mjs core 2
-  ・diagnostics.mjs core 1
+  ・diagnostics.mjs core 不迁
   ・embed.mjs tool
   ・eval.mjs core 4
   ・expand.mjs core 1
@@ -303,6 +304,11 @@
   原型），判据读 .tag；搬去 Rust 只能让 wasm 回头调 JS 造对象，是同一段宿主代码换
   地方写。第三件 units.mjs 迁了：切、拼、比、码点 → rust/units/（wasm 18,964 字节），
   src/units.mjs 留薄壳，判据 test/units.test.mjs 二十五项全过。
+
+  再往下：批 1 的第四件 diagnostics.mjs 标了不迁 —— 同 vm-values 一族（class 容器、
+  items 数组与两个 getter，调用方直接读 .items / .errors）。第五件 owned-state.mjs 迁了：
+  转移表 → rust/owned-state/（wasm 439 字节），状态与动作的名字、错句表、合并 留在 JS；
+  判据 test/owned-state.test.mjs 十一项全过。
 
 这一份怎么被检查
 --------------------------------------------------------------------
