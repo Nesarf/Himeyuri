@@ -8,7 +8,8 @@
 // 由 C 那台驮着跑。它是这一套里唯一一台「不是现成执行器」的机器，
 // 所以它进来之后，这一节量的东西也跟着变：不只是「换掉了模型」，
 // 而是「这门语言自己写的一台机器，与另外三台对同一份源码同答案」。
-// 前三台用不到 gcc；第三台要，没有就退回两台（判据的标签会跟着写「两边」）。
+// 2026-12-28：再加一列 —— Rust 宿主（rust/hmyr-cli，读 JS 编译器写出的自举层 .hmyrb）。
+// 前三台用不到 gcc；第四台要；第五台要 cargo，没有就各自退回（标签写实际台数）。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -75,7 +76,7 @@ console.log("一、六份 self/ 全部编译通过");
   ok("指令数在五千到一万七千五之间", 指令数 > 5000 && 指令数 < 17500, "insns=" + 指令数);
 }
 
-console.log("二、六条真实路径：三台执行路径给同一个答案");
+console.log("二、六条真实路径：各台执行路径给同一个答案");
 {
   const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-vm-"));
   const 写 = (名, 文) => { const p = path.join(临, 名); fs.writeFileSync(p, 文); return p; };
@@ -130,6 +131,38 @@ console.log("二、六条真实路径：三台执行路径给同一个答案");
     }
   }
 
+  // 第五台：Rust 宿主（hmyr-cli）。它读的是同一份自举层字节码（JS 编译器写出的 .hmyrb），
+  // 在 rust/hmyr-host 里跑；结果行与第四台探针同一约定：最后一行是 命令行入口 的返回值。
+  const 有cargo = (() => {
+    try { return spawnSync("cargo", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  })();
+  let Rust台 = null;
+  if (有cargo) {
+    const 编器 = spawnSync("cargo", ["build", "--release", "--manifest-path", path.join(ROOT, "rust", "hmyr-cli", "Cargo.toml")],
+      { encoding: "utf8", timeout: 300000 });
+    const exe = path.join(ROOT, "rust", "hmyr-cli", "target", "release", process.platform === "win32" ? "hmyr-cli.exe" : "hmyr-cli");
+    if (编器.status === 0 && fs.existsSync(exe)) {
+      const 码路 = path.join(ROOT, "rust", "hmyr-cli", "target", "bc5-run-" + process.pid + ".hmyrb");
+      const 编法 = (u) => 写程序(合并程序(
+        u.order.map((f) => 编译模块(u.modules.get(f))),
+        编译模块(u.modules.get(u.order[u.order.length - 1])),
+      ));
+      fs.writeFileSync(码路, 编法(层));
+      Rust台 = (目标) => {
+        const r = spawnSync(exe, [码路, "命令行入口", 目标], { encoding: "utf8", timeout: 600000, cwd: ROOT });
+        const 行批 = String(r.stdout || "").split("\n").filter((x) => x !== "");
+        const 末 = 行批.length ? 行批[行批.length - 1] : "";
+        const m = 末.match(/^-?\d+$/);
+        return {
+          码: m ? Number(末) : -1,
+          出: m ? 行批.slice(0, -1).join("\n").trim() : 行批.join("\n").trim(),
+          错: String(r.stderr || "").trim(),
+        };
+      };
+      Rust台.清理 = () => { try { fs.rmSync(码路, { force: true }); } catch { /* 没有就算了 */ } };
+    }
+  }
+
   const 跑 = (目标, 用字节码) => {
     const 出 = { w: "", e: "" };
     const 选项 = {
@@ -158,15 +191,14 @@ console.log("二、六条真实路径：三台执行路径给同一个答案");
   for (const [名, 目标, 应] of 例册) {
     const 小 = 跑(目标, false), 大 = 跑(目标, true);
     const 两台对 = 小.码 === 大.码 && 小.出 === 大.出 && 大.出 === 应;
-    if (!第四台) {
-      ok(名 + "：两台都是 " + 应, 两台对,
-        "最小 " + 小.码 + " " + JSON.stringify(小.出) + " · 字节码 " + 大.码 + " " + JSON.stringify(大.出) + (大.错 ? "  " + 大.错 : ""));
-      continue;
-    }
-    const 四 = 第四台(目标);
-    ok(名 + "：三台都是 " + 应, 两台对 && 四.码 === 大.码 && 四.出 === 大.出,
+    const 四 = 第四台 ? 第四台(目标) : null;
+    const 五 = Rust台 ? Rust台(目标) : null;
+    const 数量 = 2 + (四 ? 1 : 0) + (五 ? 1 : 0);
+    const 全对 = 两台对 && (!四 || (四.码 === 大.码 && 四.出 === 大.出)) && (!五 || (五.码 === 大.码 && 五.出 === 大.出));
+    ok(名 + "：" + 数量 + " 台都是 " + 应, 全对,
       "最小 " + 小.码 + " " + JSON.stringify(小.出) + " · 字节码 " + 大.码 + " " + JSON.stringify(大.出) +
-      " · HMYR 写的 VM " + 四.码 + " " + JSON.stringify(四.出) + (四.错 ? "  " + 四.错 : ""));
+      (四 ? " · HMYR 写的 VM " + 四.码 + " " + JSON.stringify(四.出) + (四.错 ? "  " + 四.错 : "") : "") +
+      (五 ? " · Rust 宿主 " + 五.码 + " " + JSON.stringify(五.出) + (五.错 ? "  " + 五.错 : "") : ""));
   }
   // 两条边界：缺文件与语法坏的目标。它们要的是一致，不是某个具体值。
   //
@@ -177,14 +209,18 @@ console.log("二、六条真实路径：三台执行路径给同一个答案");
   for (const [名, 目标] of [["目标不存在", path.join(临, "nope.hmoca")], ["语法坏的目标", path.join(临, "bad.hmoca")]]) {
     const 小 = 跑(目标, false), 大 = 跑(目标, true);
     const 四 = 第四台 ? 第四台(目标) : null;
-    const 谁 = 四 ? "三台" : "两边";
-    ok(名 + "：" + 谁 + "退出码相同", 小.码 === 大.码 && (!四 || 四.码 === 大.码),
-      "最小 " + 小.码 + " · 字节码 " + 大.码 + (四 ? " · VM " + 四.码 : ""));
-    ok(名 + "：" + 谁 + "输出相同", 小.出 === 大.出 && (!四 || 四.出 === 大.出),
-      JSON.stringify(小.出) + " 对 " + JSON.stringify(大.出) + (四 ? " 对 " + JSON.stringify(四.出) : ""));
+    const 五 = Rust台 ? Rust台(目标) : null;
+    const 几 = 2 + (四 ? 1 : 0) + (五 ? 1 : 0);
+    ok(名 + "：" + 几 + " 台退出码相同",
+      小.码 === 大.码 && (!四 || 四.码 === 大.码) && (!五 || 五.码 === 大.码),
+      "最小 " + 小.码 + " · 字节码 " + 大.码 + (四 ? " · VM " + 四.码 : "") + (五 ? " · Rust " + 五.码 : ""));
+    ok(名 + "：" + 几 + " 台输出相同",
+      小.出 === 大.出 && (!四 || 四.出 === 大.出) && (!五 || 五.出 === 大.出),
+      JSON.stringify(小.出) + " 对 " + JSON.stringify(大.出) + (四 ? " 对 " + JSON.stringify(四.出) : "") + (五 ? " 对 " + JSON.stringify(五.出) : ""));
   }
   fs.rmSync(临, { recursive: true, force: true });
   if (第四台的临) fs.rmSync(第四台的临, { recursive: true, force: true });
+  if (Rust台 && Rust台.清理) Rust台.清理();
 }
 
 console.log("三、聚合值不再靠宿主怎么看它们");

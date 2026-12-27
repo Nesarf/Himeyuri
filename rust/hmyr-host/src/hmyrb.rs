@@ -5,7 +5,7 @@
 //! 16 真跳、17 真跳留、18 小等、19 取、20 小、21 余、22 乘、23 不等、24 负、25 非、
 //! 26 弃、27 记录、28 返回、29 存、30 减、31 组、32 调方法、33 全域存。
 
-use super::{函数, 指令, 跑程序};
+use super::{函数, 指令, 跑程序, 字面值};
 
 struct 读<'a> {
     b: &'a [u8],
@@ -71,42 +71,37 @@ fn 添记录名表(表: &mut Vec<u16>, 名们: &[Vec<u16>]) -> u32 {
     off
 }
 
-// 一个常量值展开成「把值推上栈」的指令序列。
-fn 推值(r: &mut 读, 码: &mut Vec<指令>, 表: &mut Vec<u16>) -> Result<(), i32> {
+// .hmyrb 的一个常量值（一条「常量」指令带一个任意值）。
+// 它进字面表，宿主那一条 常量值(idx) 指令仍与文件里的这一条一一对应。
+fn 读字面(r: &mut 读) -> Result<字面值, i32> {
     let t = r.u8()?;
-    match t {
-        0x00 => 码.push(指令::压空),
-        0x01 => 码.push(指令::常量(r.f64()?)),
-        0x02 => {
-            let s = r.串()?;
-            let (off, len) = 添串(表, &s);
-            码.push(指令::常量串(off, len));
-        }
-        0x03 => 码.push(指令::压布尔(r.u8()? != 0)),
+    Ok(match t {
+        0x00 => 字面值::空,
+        0x01 => 字面值::数(r.f64()?),
+        0x02 => 字面值::串(r.串()?),
+        0x03 => 字面值::布尔(r.u8()? != 0),
         0x04 => {
             let n = r.u16()? as usize;
+            let mut 项 = Vec::with_capacity(n);
             for _ in 0..n {
-                推值(r, 码, 表)?;
+                项.push(读字面(r)?);
             }
-            码.push(指令::组(n as u32));
+            字面值::元组(项)
         }
         0x05 => {
             let n = r.u16()? as usize;
-            let mut 名们 = Vec::with_capacity(n);
+            let mut 字 = Vec::with_capacity(n);
             for _ in 0..n {
                 let nm = r.串()?;
-                名们.push(nm);
-                推值(r, 码, 表)?;
+                字.push((nm, 读字面(r)?));
             }
-            let off = 添记录名表(表, &名们);
-            码.push(指令::记录(off, n as u32));
+            字面值::记录(字)
         }
         _ => return Err(super::错_编码),
-    }
-    Ok(())
+    })
 }
 
-fn 读指令(r: &mut 读, op: u8, 码: &mut Vec<指令>, 表: &mut Vec<u16>) -> Result<(), i32> {
+fn 读指令(r: &mut 读, op: u8, 码: &mut Vec<指令>, 表: &mut Vec<u16>, 字面们: &mut Vec<字面值>) -> Result<(), i32> {
     let 命 = |r: &mut 读, 表: &mut Vec<u16>| -> Result<(u32, u32), i32> {
         let s = r.串()?;
         Ok(添串(表, &s))
@@ -125,7 +120,12 @@ fn 读指令(r: &mut 读, op: u8, 码: &mut Vec<指令>, 表: &mut Vec<u16>) -> 
             let argc = r.u16()? as u32;
             码.push(指令::调函数(off, len, argc));
         }
-        5 => 推值(r, 码, 表)?,
+        5 => {
+            let c = 读字面(r)?;
+            let idx = 字面们.len() as u32;
+            字面们.push(c);
+            码.push(指令::常量值(idx));
+        }
         6 => 码.push(指令::除),
         7 => 码.push(指令::等),
         8 => {
@@ -189,6 +189,7 @@ pub struct 程序 {
     主: usize,
     码: Vec<指令>,
     串表: Vec<u16>,
+    字面们: Vec<字面值>,
 }
 
 pub fn 读hmyrb(字节: &[u8], 入口名: &str) -> Result<程序, i32> {
@@ -205,6 +206,7 @@ pub fn 读hmyrb(字节: &[u8], 入口名: &str) -> Result<程序, i32> {
     let mut 函数们 = Vec::with_capacity(函数数);
     let mut 码: Vec<指令> = Vec::new();
     let mut 串表: Vec<u16> = Vec::new();
+    let mut 字面们: Vec<字面值> = Vec::new();
     for _ in 0..函数数 {
         let 名 = r.串()?;
         let 参数量 = r.u16()? as usize;
@@ -217,7 +219,7 @@ pub fn 读hmyrb(字节: &[u8], 入口名: &str) -> Result<程序, i32> {
         let 码起 = 码.len();
         for _ in 0..条数 {
             let op = r.u8()?;
-            读指令(&mut r, op, &mut 码, &mut 串表)?;
+            读指令(&mut r, op, &mut 码, &mut 串表, &mut 字面们)?;
         }
         let 码长 = 码.len() - 码起;
         函数们.push(函数 { 名, 参数量, 槽数, 码起, 码长 });
@@ -231,13 +233,13 @@ pub fn 读hmyrb(字节: &[u8], 入口名: &str) -> Result<程序, i32> {
         Some(i) => i,
         None => return Err(super::错_未定义),
     };
-    Ok(程序 { 函数们, 主, 码, 串表 })
+    Ok(程序 { 函数们, 主, 码, 串表, 字面们 })
 }
 
 /// 读一份 .hmyrb 并跑它，入口默认 main（交给调用方给名字）。
 pub fn 跑hmyrb(字节: &[u8], 入口名: &str) -> (i32, f64) {
     match 读hmyrb(字节, 入口名) {
-        Ok(p) => 跑程序(&p.函数们, p.主, &p.码, &p.串表),
+        Ok(p) => 跑程序(&p.函数们, p.主, &p.码, &p.串表, &p.字面们),
         Err(e) => (e, 0.0),
     }
 }

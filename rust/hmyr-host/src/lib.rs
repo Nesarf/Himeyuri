@@ -9,13 +9,15 @@ mod decimal;
 pub mod hmyrb;
 pub mod ucd;
 pub mod unicode;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod world;
 use decimal::{数成文, 文本成数};
 
 static 收集次数: AtomicU32 = AtomicU32::new(0);
 static 阈值: AtomicU32 = AtomicU32::new(65536);
 static 最大步数: AtomicU64 = AtomicU64::new(5_000_000);
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct 句柄(u32);
 
 enum 堆对象 {
@@ -26,7 +28,7 @@ enum 堆对象 {
     数组(Vec<值>),
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum 值 {
     空,
     布尔(bool),
@@ -36,6 +38,35 @@ enum 值 {
     记录(句柄),
     索引(句柄),
     数组(句柄),
+}
+
+// .hmyrb 的常量值（.hmyrb 里一条「常量」带一个任意值；就它对应的原值）。
+// 读入时先放这里，跑之前一次构造到堆里，于是「一条文件指令 = 一条宿主指令」，
+// 跳转立即数仍按原序号，不会因为常量展开而平移。
+pub(crate) enum 字面值 {
+    空,
+    布尔(bool),
+    数(f64),
+    串(Vec<u16>),
+    元组(Vec<字面值>),
+    记录(Vec<(Vec<u16>, 字面值)>),
+}
+
+fn 构字面(堆: &mut 堆, c: &字面值) -> 值 {
+    match c {
+        字面值::空 => 值::空,
+        字面值::布尔(b) => 值::布尔(*b),
+        字面值::数(n) => 值::数(*n),
+        字面值::串(s) => 值::串(堆.放(堆对象::串(s.clone()))),
+        字面值::元组(项) => {
+            let 们: Vec<值> = 项.iter().map(|x| 构字面(堆, x)).collect();
+            值::元组(堆.放(堆对象::元组(们)))
+        }
+        字面值::记录(字) => {
+            let 们: Vec<(Vec<u16>, 值)> = 字.iter().map(|(k, v)| (k.clone(), 构字面(堆, v))).collect();
+            值::记录(堆.放(堆对象::记录(们)))
+        }
+    }
 }
 
 fn 大小(o: &堆对象) -> usize {
@@ -132,7 +163,7 @@ impl 堆 {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 enum 指令 {
     常量(f64),
     取(u32),
@@ -171,6 +202,7 @@ enum 指令 {
     调方法(u32, u32, u32),
     压空,
     压布尔(bool),
+    常量值(u32),
 }
 
 const 错_除零: i32 = 1;
@@ -211,6 +243,7 @@ struct 保存帧 {
 struct 机 {
     槽: Vec<值>,
     槽可写: Vec<bool>,
+    字面池: Vec<值>,
     栈: Vec<值>,
     全局: Vec<(Vec<u16>, 值)>,
     堆: 堆,
@@ -269,6 +302,7 @@ impl 机 {
         if self.堆.用量 > 阈值.load(Ordering::Relaxed) as usize {
             let mut 根 = self.栈.clone();
             根.extend(self.槽.iter().copied());
+            根.extend(self.字面池.iter().copied());
             根.extend(self.全局.iter().map(|(_, v)| *v));
             for 帧 in &self.返回栈 {
                 根.extend(帧.栈.iter().copied());
@@ -761,6 +795,10 @@ fn 调区方法(机: &mut 机, 主: 值, 名: &[u16], 参: &[值]) -> Result<值
 
 fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> {
     let 名文 = String::from_utf16_lossy(名);
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(r) = world::世界内置(机, 名文.as_str(), 实参) {
+        return r;
+    }
     match 名文.as_str() {
         "str" => {
             if 实参.len() != 1 {
@@ -1248,7 +1286,7 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
             if 实参.is_empty() || 实参.len() > 3 {
                 return Err(错_参数);
             }
-            let s = 取串(机, 实参[0]).ok_or(错_类型)?;
+            let s = 成串(机, 实参[0]);
             let 长 = s.len();
             let mut 起 = 0usize;
             if 实参.len() >= 2 && !matches!(实参[1], 值::空) {
@@ -1278,7 +1316,7 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
             if 实参.len() != 1 {
                 return Err(错_参数);
             }
-            let s = 取串(机, 实参[0]).ok_or(错_类型)?;
+            let s = 成串(机, 实参[0]);
             if s.is_empty() {
                 return Err(错_内置);
             }
@@ -1315,7 +1353,7 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
             if 实参.len() != 1 {
                 return Err(错_参数);
             }
-            let s = 取串(机, 实参[0]).ok_or(错_类型)?;
+            let s = 成串(机, 实参[0]);
             let 文 = String::from_utf16_lossy(&s);
             let 净 = 文.trim();
             let mut 合法 = false;
@@ -1384,14 +1422,17 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
     }
 }
 
-fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -> (i32, f64) {
+fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], 字面们: &[字面值]) -> (i32, f64) {
     let 入口 = &函数们[主];
+    let mut 堆 = 堆::新();
+    let 字面池: Vec<值> = 字面们.iter().map(|c| 构字面(&mut 堆, c)).collect();
     let mut 机 = 机 {
         槽: vec![值::空; 入口.槽数],
         槽可写: vec![true; 入口.槽数],
+        字面池,
         栈: Vec::new(),
         全局: Vec::new(),
-        堆: 堆::新(),
+        堆,
         停机: None,
         步: 0,
         码起: 入口.码起,
@@ -1474,11 +1515,20 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 机.栈.push(值::布尔(b));
                 pc += 1;
             }
-            指令::弃 => {
-                机.弹();
-                if 机.停机.is_some() {
+            指令::常量值(a) => match 机.字面池.get(a as usize).copied() {
+                Some(v) => {
+                    机.栈.push(v);
+                    pc += 1;
+                }
+                None => {
+                    机.停机 = Some(错_越界);
                     break;
                 }
+            },
+            指令::弃 => {
+                // JS 的 弹 就是 栈.pop()：空栈得到 undefined。自举层编译器在 if 无 else
+                // 的真分支上会走到这里（分支只赋值、没压值），于是 弃 空栈不报错。
+                let _ = 机.栈.pop();
                 pc += 1;
             }
             指令::负 => {
@@ -2089,6 +2139,22 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
             }
         }
     }
+    #[cfg(not(target_arch = "wasm32"))]
+    if std::env::var("HMYR_TRACE").is_ok() {
+        let 错码 = 机.停机.unwrap_or(0);
+        if 错码 != 0 {
+            let 函名 = 函数们
+                .iter()
+                .find(|f| f.码起 == 机.码起)
+                .map(|f| String::from_utf16_lossy(&f.名))
+                .unwrap_or_default();
+            eprintln!("halt {} in {} pc={} (码起={} 码长={})", 错码, 函名, pc, 机.码起, 机.码长);
+            if 机.码起 + pc < 码.len() {
+                eprintln!("instr {:?}", 码[机.码起 + pc]);
+            }
+            eprintln!("stack len={}", 机.栈.len());
+        }
+    }
     (机.停机.unwrap_or(0), 0.0)
 }
 
@@ -2260,7 +2326,7 @@ pub extern "C" fn run(ptr: *const u32, words: u32, slots: u32, strs: *const u16,
         码起: 0,
         码长: 码.len(),
     }];
-    let (st, v) = 跑程序(&函数们, 0, &码, 串表);
+    let (st, v) = 跑程序(&函数们, 0, &码, 串表, &[]);
     if st == 0 && !out.is_null() {
         unsafe {
             *out = v;
@@ -2331,7 +2397,7 @@ pub extern "C" fn run_program(ptr: *const u32, words: u32, strs: *const u16, str
         Ok(x) => x,
         Err(e) => return e,
     };
-    let (st, v) = 跑程序(&函数们, 主, &码, 串表);
+    let (st, v) = 跑程序(&函数们, 主, &码, 串表, &[]);
     if st == 0 && !out.is_null() {
         unsafe {
             *out = v;

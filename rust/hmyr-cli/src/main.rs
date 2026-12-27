@@ -13,6 +13,10 @@ fn main() {
     }
     let 路径 = &参数[1];
     let 入口 = 参数.get(2).map(|s| s.as_str()).unwrap_or("main");
+    let 额外: Vec<String> = 参数.iter().skip(3).cloned().collect();
+    let mut 程参: Vec<String> = vec!["hmyr".to_string()];
+    程参.extend(额外);
+    hmyr_host::world::设参数(程参);
     let 字节 = match std::fs::read(路径) {
         Ok(b) => b,
         Err(e) => {
