@@ -3,8 +3,8 @@
 //! 2026-12-18：按 design/RUSTHOST.txt 那一页。第一版只有数值子集；这一版加上
 //! 句柄堆与两种聚合值（元组、记录）和串。回收用标记清扫，根是槽与栈。
 
-use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use std::sync::Arc;
 
 mod decimal;
 pub mod hmyrb;
@@ -44,6 +44,7 @@ enum 值 {
 // .hmyrb 的常量值（.hmyrb 里一条「常量」带一个任意值；就它对应的原值）。
 // 读入时先放这里，跑之前一次构造到堆里，于是「一条文件指令 = 一条宿主指令」，
 // 跳转立即数仍按原序号，不会因为常量展开而平移。
+#[derive(Clone, Debug)]
 pub(crate) enum 字面值 {
     空,
     布尔(bool),
@@ -244,7 +245,8 @@ struct 保存帧 {
 
 // 世界那一侧的形状：由外部注入（hmyr-cli 用 hmyr-caps 的桌面能力实现它）。
 // wasm 侧不注入（None），于是与原来一样只有纯值内置。
-pub trait 世界 {
+pub trait 世界: Send + Sync {
+    fn 线程起(&self, 任务: Box<dyn FnOnce() + Send + 'static>) -> bool;
     fn 打印(&self, 文: &str, 错: bool);
     fn 读(&self, 路径: &str) -> Option<Vec<u8>>;
     fn 写字节(&self, 路径: &str, 字节: &[u8]) -> Option<usize>;
@@ -274,7 +276,7 @@ struct 机 {
     槽可写: Vec<bool>,
     效果: Vec<String>,
     字面池: Vec<值>,
-    世界: Option<Rc<dyn 世界>>,
+    世界: Option<Arc<dyn 世界>>,
     栈: Vec<值>,
     全局: Vec<(Vec<u16>, 值)>,
     堆: 堆,
@@ -1464,12 +1466,50 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
     }
 }
 
-fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], 字面们: &[字面值], 世界: Option<Rc<dyn 世界>>) -> (i32, f64) {
+fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], 字面们: &[字面值], 世界: Option<Arc<dyn 世界>>) -> (i32, f64) {
+    let (码, 值) = 运行项目(函数们, 主, 码, 串表, 字面们, 世界, &[], true);
+    let n = match 值 {
+        字面值::数(n) => n,
+        _ => 0.0,
+    };
+    (码, n)
+}
+
+// 带实参、交回原样的返回值（不要求是数）：自举编译器与 worker 那一侧用。
+pub(crate) fn 跑程序出值(
+    函数们: &[函数],
+    主: usize,
+    码: &[指令],
+    串表: &[u16],
+    字面们: &[字面值],
+    世界: Option<Arc<dyn 世界>>,
+    实参: &[字面值],
+) -> (i32, 字面值) {
+    运行项目(函数们, 主, 码, 串表, 字面们, 世界, 实参, false)
+}
+
+fn 运行项目(
+    函数们: &[函数],
+    主: usize,
+    码: &[指令],
+    串表: &[u16],
+    字面们: &[字面值],
+    世界: Option<Arc<dyn 世界>>,
+    实参: &[字面值],
+    要数: bool,
+) -> (i32, 字面值) {
     let 入口 = &函数们[主];
     let mut 堆 = 堆::新();
     let 字面池: Vec<值> = 字面们.iter().map(|c| 构字面(&mut 堆, c)).collect();
+    let 实参值: Vec<值> = 实参.iter().map(|c| 构字面(&mut 堆, c)).collect();
+    let mut 初始槽 = vec![值::空; 入口.槽数];
+    for (i, v) in 实参值.into_iter().enumerate() {
+        if i < 初始槽.len() {
+            初始槽[i] = v;
+        }
+    }
     let mut 机 = 机 {
-        槽: vec![值::空; 入口.槽数],
+        槽: 初始槽,
         槽可写: vec![true; 入口.槽数],
         效果: 入口.效果.clone(),
         字面池,
@@ -1490,6 +1530,8 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
     if 入口名 == "main" {
         let 顶层名: Vec<u16> = "__hmyr_top__".encode_utf16().collect();
         if let Some(顶) = 函数们.iter().find(|f| f.名 == 顶层名) {
+            let 主槽 = 机.槽.clone();
+            let 主效果 = 机.效果.clone();
             机.槽 = vec![值::空; 顶.槽数];
             机.槽可写 = vec![true; 顶.槽数];
             机.效果 = 顶.效果.clone();
@@ -1499,11 +1541,11 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
             机.返回栈.clear();
             let (码, _值) = 执行到停(&mut 机, 函数们, 码, 串表, false);
             if 码 != 0 {
-                return (码, 0.0);
+                return (码, 字面值::空);
             }
-            机.槽 = vec![值::空; 入口.槽数];
+            机.槽 = 主槽;
             机.槽可写 = vec![true; 入口.槽数];
-            机.效果 = 入口.效果.clone();
+            机.效果 = 主效果;
             机.码起 = 入口.码起;
             机.码长 = 入口.码长;
             机.栈.clear();
@@ -1511,11 +1553,46 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
             机.停机 = None;
         }
     }
-    执行到停(&mut 机, 函数们, 码, 串表, true)
+    let (st, 值v) = 执行到停(&mut 机, 函数们, 码, 串表, 要数);
+    let 出 = 值转字面(&机, 值v).unwrap_or(字面值::空);
+    (st, 出)
 }
 
-// 要数 = false 的那一份给顶层段用：它返回 nil，值丢掉，不要求是数。
-fn 执行到停(机: &mut 机, 函数们: &[函数], 码: &[指令], 串表: &[u16], 要数: bool) -> (i32, f64) {
+// 堆上的一个值 → 可带出的树（只覆盖编译器/worker 会交回的那几类）。
+fn 值转字面(机: &机, v: 值) -> Option<字面值> {
+    match v {
+        值::空 => Some(字面值::空),
+        值::布尔(b) => Some(字面值::布尔(b)),
+        值::数(n) => Some(字面值::数(n)),
+        值::串(_) => Some(字面值::串(成串(机, v))),
+        值::元组(h) => {
+            let 项 = match 机.堆.槽.get(h.0 as usize) {
+                Some(Some(堆对象::元组(t))) => t.clone(),
+                _ => return None,
+            };
+            let mut 出 = Vec::with_capacity(项.len());
+            for x in 项 {
+                出.push(值转字面(机, x)?);
+            }
+            Some(字面值::元组(出))
+        }
+        值::记录(h) => {
+            let 字段 = match 机.堆.槽.get(h.0 as usize) {
+                Some(Some(堆对象::记录(f))) => f.clone(),
+                _ => return None,
+            };
+            let mut 出 = Vec::with_capacity(字段.len());
+            for (k, x) in 字段 {
+                出.push((k, 值转字面(机, x)?));
+            }
+            Some(字面值::记录(出))
+        }
+        值::索引(_) | 值::数组(_) => None,
+    }
+}
+
+// 要数 = false 的那一份给顶层段与带值返回用：不要求是数。
+fn 执行到停(机: &mut 机, 函数们: &[函数], 码: &[指令], 串表: &[u16], 要数: bool) -> (i32, 值) {
     let mut pc: usize = 0;
     loop {
         if 机.停机.is_some() {
@@ -1739,11 +1816,11 @@ fn 执行到停(机: &mut 机, 函数们: &[函数], 码: &[指令], 串表: &[u
                     }
                     None => {
                         if !要数 {
-                            return (0, 0.0);
+                            return (0, v);
                         }
                         return match v {
-                            值::数(n) => (0, n),
-                            _ => (错_类型, 0.0),
+                            值::数(_) => (0, v),
+                            _ => (错_类型, 值::数(0.0)),
                         };
                     }
                 }
@@ -2251,7 +2328,7 @@ fn 执行到停(机: &mut 机, 函数们: &[函数], 码: &[指令], 串表: &[u
             eprintln!("stack len={}", 机.栈.len());
         }
     }
-    (机.停机.unwrap_or(0), 0.0)
+    (机.停机.unwrap_or(0), 值::数(0.0))
 }
 
 /// 给原生命令行那一侧用的最短数字文本（与 JS String(x) 同一份规则）。

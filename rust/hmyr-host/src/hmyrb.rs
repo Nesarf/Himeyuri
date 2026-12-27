@@ -1,3 +1,4 @@
+#![allow(dead_code)]
 //! 读 .hmyrb 字节码文件（格式见 src/code-file.mjs）。
 //!
 //! 操作码表按名字排过序：0 加、1 赋值、2 布尔、3 调内置、4 调函数、5 常量、6 除、
@@ -243,9 +244,221 @@ pub fn 跑hmyrb(字节: &[u8], 入口名: &str) -> (i32, f64) {
 }
 
 /// 带世界对象的那一份：hmyr-cli 把 hmyr-caps 的桌面能力适配后传进来。
-pub fn 跑hmyrb带世界(字节: &[u8], 入口名: &str, 世界: Option<std::rc::Rc<dyn super::世界>>) -> (i32, f64) {
+pub fn 跑hmyrb带世界(字节: &[u8], 入口名: &str, 世界: Option<std::sync::Arc<dyn super::世界>>) -> (i32, f64) {
     match 读hmyrb(字节, 入口名) {
         Ok(p) => 跑程序(&p.函数们, p.主, &p.码, &p.串表, &p.字面们, 世界),
         Err(e) => (e, 0.0),
     }
+}
+
+/// 带实参、交回原样的返回值（编译器那一侧用，参数从 字面值 构造）。
+pub(crate) fn 跑hmyrb出值带参(
+    字节: &[u8],
+    入口名: &str,
+    世界: Option<std::sync::Arc<dyn super::世界>>,
+    实参: &[字面值],
+) -> (i32, 字面值) {
+    match 读hmyrb(字节, 入口名) {
+        Ok(p) => super::跑程序出值(&p.函数们, p.主, &p.码, &p.串表, &p.字面们, 世界, 实参),
+        Err(e) => (e, 字面值::空),
+    }
+}
+
+/* ---------- 自举编译器交回的 函数族 再写成 .hmyrb 字节 ---------- */
+
+struct 字节写者 {
+    块: Vec<u8>,
+}
+
+impl 字节写者 {
+    fn 新() -> Self {
+        字节写者 { 块: Vec::new() }
+    }
+    fn u8(&mut self, v: u8) {
+        self.块.push(v);
+    }
+    fn u16(&mut self, v: u16) {
+        self.块.extend_from_slice(&v.to_le_bytes());
+    }
+    fn u32(&mut self, v: u32) {
+        self.块.extend_from_slice(&v.to_le_bytes());
+    }
+    fn f64(&mut self, v: f64) {
+        self.块.extend_from_slice(&v.to_le_bytes());
+    }
+    fn 串(&mut self, s: &[u16]) {
+        self.u16(s.len() as u16);
+        for c in s {
+            self.u16(*c);
+        }
+    }
+}
+
+fn 串文(s: &[u16]) -> String {
+    String::from_utf16_lossy(s)
+}
+
+fn 字取<'a>(v: &'a 字面值, 名: &str) -> Option<&'a 字面值> {
+    if let 字面值::记录(字段) = v {
+        for (k, x) in 字段 {
+            if 串文(k) == 名 {
+                return Some(x);
+            }
+        }
+    }
+    None
+}
+
+fn 字串(v: &字面值) -> Result<Vec<u16>, i32> {
+    match v {
+        字面值::串(s) => Ok(s.clone()),
+        _ => Err(super::错_编码),
+    }
+}
+
+fn 字数(v: &字面值) -> Result<f64, i32> {
+    match v {
+        字面值::数(n) => Ok(*n),
+        _ => Err(super::错_编码),
+    }
+}
+
+fn 写值(w: &mut 字节写者, v: &字面值) -> Result<(), i32> {
+    match v {
+        字面值::空 => w.u8(0x00),
+        字面值::数(n) => {
+            w.u8(0x01);
+            w.f64(*n);
+        }
+        字面值::串(s) => {
+            w.u8(0x02);
+            w.串(s);
+        }
+        字面值::布尔(b) => {
+            w.u8(0x03);
+            w.u8(if *b { 1 } else { 0 });
+        }
+        字面值::元组(t) => {
+            if t.is_empty() {
+                w.u8(0x00);
+            } else {
+                w.u8(0x04);
+                w.u16(t.len() as u16);
+                for x in t {
+                    写值(w, x)?;
+                }
+            }
+        }
+        字面值::记录(f) => {
+            w.u8(0x05);
+            w.u16(f.len() as u16);
+            for (k, x) in f {
+                w.串(k);
+                写值(w, x)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+// 操作码按名字排过序，与 hmyrb 读的那张表同一份。
+const 操作码: [&str; 34] = [
+    "加", "赋值", "布尔", "调内置", "调函数", "常量", "除", "等", "字段", "大等", "全域取", "大",
+    "索引", "跳", "假跳", "假跳留", "真跳", "真跳留", "小等", "取", "小", "余", "乘", "不等", "负",
+    "非", "弃", "记录", "返回", "存", "减", "组", "调方法", "全域存",
+];
+
+fn 写指令(w: &mut 字节写者, 记录: &字面值) -> Result<(), i32> {
+    let op = 字串(字取(记录, "op").ok_or(super::错_编码)?)?;
+    let op文 = 串文(&op);
+    let 号 = 操作码.iter().position(|x| *x == op文).ok_or(super::错_编码)? as u8;
+    w.u8(号);
+    let a = 字取(记录, "a");
+    let b = 字取(记录, "b");
+    match op文.as_str() {
+        "常量" => {
+            写值(w, a.ok_or(super::错_编码)?)?;
+        }
+        "取" | "赋值" | "组" => {
+            w.u16(字数(a.ok_or(super::错_编码)?)? as u16);
+        }
+        "存" => {
+            w.u16(字数(a.ok_or(super::错_编码)?)? as u16);
+            let 可写 = match b {
+                Some(字面值::数(n)) => *n != 0.0,
+                Some(字面值::布尔(x)) => *x,
+                _ => false,
+            };
+            w.u8(if 可写 { 1 } else { 0 });
+        }
+        "跳" | "假跳" | "真跳" | "假跳留" | "真跳留" => {
+            w.u32(字数(a.ok_or(super::错_编码)?)? as u32);
+        }
+        "全域取" | "全域存" | "字段" => {
+            w.串(&字串(a.ok_or(super::错_编码)?)?);
+        }
+        "调内置" | "调函数" | "调方法" => {
+            w.串(&字串(a.ok_or(super::错_编码)?)?);
+            w.u16(字数(b.ok_or(super::错_编码)?)? as u16);
+        }
+        "记录" => {
+            let 名册 = match a {
+                Some(字面值::元组(t)) => t.clone(),
+                Some(字面值::空) => Vec::new(),
+                _ => return Err(super::错_编码),
+            };
+            w.u16(名册.len() as u16);
+            for nm in &名册 {
+                w.串(&字串(nm)?);
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// 自举编译器 编源码 交回的记录 {ok, 函数族} → .hmyrb 字节（全局册 留空）。
+pub(crate) fn 写hmyrb(结果: &字面值) -> Result<Vec<u8>, i32> {
+    let 好 = match 字取(结果, "ok") {
+        Some(字面值::布尔(true)) => true,
+        _ => false,
+    };
+    if !好 {
+        return Err(super::错_编码);
+    }
+    let 函数们 = match 字取(结果, "函数族") {
+        Some(字面值::元组(t)) => t.clone(),
+        _ => return Err(super::错_编码),
+    };
+    let mut w = 字节写者::新();
+    for c in [0x48u8, 0x4d, 0x59, 0x52, 0x42] {
+        w.u8(c);
+    }
+    w.u16(1);
+    w.u16(函数们.len() as u16);
+    for f in &函数们 {
+        let 名 = 字串(字取(f, "名").ok_or(super::错_编码)?)?;
+        w.串(&名);
+        w.u16(字数(字取(f, "参数量").ok_or(super::错_编码)?)? as u16);
+        w.u16(字数(字取(f, "槽数").ok_or(super::错_编码)?)? as u16);
+        let 效果 = match 字取(f, "效果") {
+            Some(字面值::元组(t)) => t.clone(),
+            Some(字面值::空) => Vec::new(),
+            _ => Vec::new(),
+        };
+        w.u16(效果.len() as u16);
+        for e in &效果 {
+            w.串(&字串(e)?);
+        }
+        let 码 = match 字取(f, "码") {
+            Some(字面值::元组(t)) => t.clone(),
+            _ => return Err(super::错_编码),
+        };
+        w.u32(码.len() as u32);
+        for ins in &码 {
+            写指令(&mut w, ins)?;
+        }
+    }
+    w.u16(0);
+    Ok(w.块)
 }

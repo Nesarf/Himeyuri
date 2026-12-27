@@ -6,13 +6,16 @@
 // 成功：标准输出是结果（最短数字文本），退出码 0。
 // 失败：标准错误是 "error <码>"，退出码是错码。
 
-use std::rc::Rc;
-use hmyr_caps::{文件能力, 进程能力, 环境能力, 时间能力, 终端能力};
+use std::sync::Arc;
+use hmyr_caps::{文件能力, 进程能力, 环境能力, 时间能力, 终端能力, 线程能力};
 use hmyr_host::世界;
 
 struct 适配(hmyr_caps::桌面能力);
 
 impl 世界 for 适配 {
+    fn 线程起(&self, 任务: Box<dyn FnOnce() + Send + 'static>) -> bool {
+        线程能力::启动(&self.0, 任务).is_some()
+    }
     fn 打印(&self, 文: &str, 错: bool) {
         use std::io::Write;
         if 错 {
@@ -109,7 +112,8 @@ fn main() {
             std::process::exit(2);
         }
     };
-    let (码, 值) = hmyr_host::hmyrb::跑hmyrb带世界(&字节, 入口, Some(Rc::new(适配(桌))));
+    hmyr_host::world::设编译器(include_bytes!("../assets/compile.hmyrb"));
+    let (码, 值) = hmyr_host::hmyrb::跑hmyrb带世界(&字节, 入口, Some(Arc::new(适配(桌))));
     if 码 == 0 {
         println!("{}", hmyr_host::数到文(值));
     } else {

@@ -90,6 +90,76 @@ if (!有cargo) {
     }
   }
 
+  // 线程内置：spawn 用自举编译器编源脚本、子线程起独立 VM，join 取文本结果。
+  {
+    const 跑线程源 = (名, 文) => {
+      const 路 = 写源(名 + ".hmoca", 文);
+      const 层 = loadUnit(路);
+      if (!层.ok) return { 编错: JSON.stringify(层.diagnostics.errors.map((e) => e.code)) };
+      const 码路 = path.join(临, 名 + ".hmyrb");
+      fs.writeFileSync(码路, 编法(层));
+      const r = spawnSync(可执行, [码路, "main"], { encoding: "utf8", timeout: 60000 });
+      return { status: r.status, out: String(r.stdout || "").trim(), err: String(r.stderr || "").trim() };
+    };
+    const 工源 = "\"fn worker() -> Int {\" + chr(10) + \"  return 6 * 7\" + chr(10) + \"}\" + chr(10)";
+    const 甲 = 跑线程源("thr1", [
+      "fn main() -> Int 效果串(thread) {",
+      "  let src = " + 工源,
+      "  let id = thr_spawn(src, \"worker\")",
+      "  if id < 0 { return -1 }",
+      "  let t = thr_join(id, 5000)",
+      "  return to_int(t)",
+      "}",
+      "",
+    ].join("\n"));
+    ok("thr_spawn/thr_join：worker 交回 42", 甲.status === 0 && 甲.out === "42", JSON.stringify(甲));
+
+    const 乙 = 跑线程源("thr2", [
+      "fn main() -> Int 效果串(thread) {",
+      "  let src = \"fn w() -> Int {\" + chr(10) + \"  return 1\" + chr(10) + \"}\" + chr(10)",
+      "  let id = thr_spawn(src, \"w\")",
+      "  if id < 0 { return -1 }",
+      "  let t = thr_join(id, 5000)",
+      "  return thr_count()",
+      "}",
+      "",
+    ].join("\n"));
+    ok("join 之后 thr_count 为 0", 乙.status === 0 && 乙.out === "0", JSON.stringify(乙));
+
+    const 丙 = 跑线程源("thr3", [
+      "fn main() -> Int 效果串(thread) {",
+      "  let src = \"fn w() -> Int {\" + chr(10) + \"  return 1\" + chr(10) + \"}\" + chr(10)",
+      "  let id = thr_spawn(src, \"w\")",
+      "  if id < 0 { return -1 }",
+      "  let c = thr_cancel(id)",
+      "  if c == id { return 1 }",
+      "  return 0",
+      "}",
+      "",
+    ].join("\n"));
+    ok("thr_cancel 交回原句柄", 丙.status === 0 && 丙.out === "1", JSON.stringify(丙));
+
+    const 丁 = 跑线程源("thr4", [
+      "fn main() -> Int {",
+      "  let t = thr_join(999, 10)",
+      "  return len(t)",
+      "}",
+      "",
+    ].join("\n"));
+    ok("缺句柄的 thr_join 报错 13", 丁.status === 13 && 丁.err.includes("error 13"), JSON.stringify(丁));
+
+    const 戊 = 跑线程源("thr5", [
+      "fn main() -> Int 效果串(thread) {",
+      "  let id = thr_spawn(\"fn bad(\", \"bad\")",
+      "  if id < 0 { return -1 }",
+      "  let t = thr_join(id, 5000)",
+      "  return len(t)",
+      "}",
+      "",
+    ].join("\n"));
+    ok("坏源码的 worker 交回空串", 戊.status === 0 && 戊.out === "0", JSON.stringify(戊));
+  }
+
   // 入口函数不存在：退出码非 0，stderr 以 error 开头。
   {
     const 层 = loadUnit(path.join(ROOT, "examples/hello.hmoca"));

@@ -6,10 +6,56 @@
 
 #![allow(non_upper_case_globals)]
 use super::*;
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::time::{Duration, Instant};
 
 static 当前locale: Mutex<String> = Mutex::new(String::new());
 static 键队列: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+// 自举编译器（self/compile.hmoca 编成的 .hmyrb）由 hmyr-cli 在启动时交进来。
+static 编译器字节: OnceLock<&'static [u8]> = OnceLock::new();
+
+pub fn 设编译器(字节: &'static [u8]) {
+    let _ = 编译器字节.set(字节);
+}
+
+struct 线程完成 {
+    完成: Arc<(Mutex<Option<String>>, Condvar)>,
+}
+
+static 线程表: OnceLock<Mutex<HashMap<i64, Arc<线程完成>>>> = OnceLock::new();
+static 下号: AtomicI64 = AtomicI64::new(1);
+
+fn 线程册() -> &'static Mutex<HashMap<i64, Arc<线程完成>>> {
+    线程表.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+// 源码 → .hmyrb 字节（在调用线程里编译，结果交给 worker）。
+fn 编译源(源: &str, 世界: Arc<dyn 世界>) -> Option<Vec<u8>> {
+    let 编 = 编译器字节.get()?;
+    let (st, 果) = hmyrb::跑hmyrb出值带参(
+        编,
+        "编源码",
+        Some(世界),
+        &[字面值::串(键串(源)), 字面值::数(0.0)],
+    );
+    if st != 0 {
+        return None;
+    }
+    hmyrb::写hmyrb(&果).ok()
+}
+
+fn 字面到文(v: &字面值) -> String {
+    match v {
+        字面值::数(n) => 数到文(*n),
+        字面值::串(s) => String::from_utf16_lossy(s),
+        字面值::布尔(b) => if *b { "true".to_string() } else { "false".to_string() },
+        字面值::空 => "null".to_string(),
+        _ => String::new(),
+    }
+}
 
 fn 字(机: &mut 机, v: 值) -> String {
     String::from_utf16_lossy(&成串(机, v))
@@ -34,7 +80,7 @@ fn 取串实参(机: &mut 机, 实参: &[值], i: usize) -> String {
     }
 }
 
-fn 取世界(机: &机) -> Option<Rc<dyn 世界>> {
+fn 取世界(机: &机) -> Option<Arc<dyn 世界>> {
     机.世界.clone()
 }
 
@@ -379,12 +425,128 @@ pub(crate) fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<R
             Ok(新记录(机, 字们))
         }
         "thr_spawn" => {
-            // Rust 这一侧还没有源码解释器来跑 worker 的源脚本，于是线程起不来：
-            // 交回 -1（一个无效句柄），与 JS 那里 spawn 失败同一个选择。
-            Ok(值::数(-1.0))
+            // 一个 worker 一个线程：先用自举编译器把源脚本编成 .hmyrb，再在子线程里
+            // 开一台独立虚拟机跑入口。结果经 句柄 交给 thr_join（失败交空串，同 JS）。
+            let w = 取世界(机)?;
+            let 源 = 取串实参(机, 实参, 0);
+            let 入口 = 取串实参(机, 实参, 1);
+            let id = 下号.fetch_add(1, Ordering::SeqCst);
+            let 完成对: Arc<(Mutex<Option<String>>, Condvar)> = Arc::new((Mutex::new(None), Condvar::new()));
+            let 编译后 = 编译源(&源, w.clone());
+            let 字节 = match 编译后 {
+                Some(b) => b,
+                None => {
+                    // 编译失败：线程照 JS 的语义算一个失败的 worker（join 得空串）。
+                    if let Ok(mut g) = 完成对.0.lock() {
+                        *g = Some(String::new());
+                    }
+                    if let Ok(mut m) = 线程册().lock() {
+                        m.insert(id, Arc::new(线程完成 { 完成: 完成对 }));
+                    }
+                    return Some(Ok(值::数(id as f64)));
+                }
+            };
+            if hmyrb::读hmyrb(&字节, &入口).is_err() {
+                if let Ok(mut g) = 完成对.0.lock() {
+                    *g = Some(String::new());
+                }
+                if let Ok(mut m) = 线程册().lock() {
+                    m.insert(id, Arc::new(线程完成 { 完成: 完成对 }));
+                }
+                return Some(Ok(值::数(id as f64)));
+            }
+            let 完成 = 完成对.clone();
+            let 世 = w.clone();
+            let 入 = 入口.clone();
+            let 起 = w.线程起(Box::new(move || {
+                let (st, v) = hmyrb::跑hmyrb出值带参(&字节, &入, Some(世), &[]);
+                let 文本 = if st != 0 { String::new() } else { 字面到文(&v) };
+                let (锁, 条) = &*完成;
+                if let Ok(mut g) = 锁.lock() {
+                    *g = Some(文本);
+                }
+                条.notify_all();
+            }));
+            if !起 {
+                return Some(Ok(值::数(-1.0)));
+            }
+            if let Ok(mut m) = 线程册().lock() {
+                m.insert(id, Arc::new(线程完成 { 完成: 完成对 }));
+            }
+            Ok(值::数(id as f64))
         }
-        "thr_join" | "thr_cancel" => Err(错_内置),
-        "thr_count" => Ok(值::数(0.0)),
+        "thr_join" => {
+            let id = match 实参.get(0) {
+                Some(v) => 取数(*v).map(|x| x.floor() as i64).unwrap_or(-1),
+                None => -1,
+            };
+            let 限 = match 实参.get(1) {
+                Some(v) => 取数(*v).map(|x| if x < 0.0 { 0.0 } else { x }).unwrap_or(30000.0),
+                None => 30000.0,
+            };
+            let 句 = match 线程册().lock() {
+                Ok(g) => g.get(&id).cloned(),
+                Err(_) => None,
+            };
+            let 句 = match 句 {
+                Some(x) => x,
+                None => return Some(Err(错_内置)),
+            };
+            let (锁, 条) = &*句.完成;
+            let 止 = Instant::now() + Duration::from_millis(限 as u64);
+            let mut 值 = match 锁.lock() {
+                Ok(g) => g,
+                Err(_) => return Some(Err(错_内置)),
+            };
+            loop {
+                if 值.is_some() {
+                    break;
+                }
+                let 现 = Instant::now();
+                if 现 >= 止 {
+                    return Some(Err(错_内置));
+                }
+                let 剩 = 止.duration_since(现);
+                let 段 = if 剩 < Duration::from_millis(50) { 剩 } else { Duration::from_millis(50) };
+                match 条.wait_timeout(值, 段) {
+                    Ok((g, _)) => 值 = g,
+                    Err(_) => return Some(Err(错_内置)),
+                }
+            }
+            let 文本 = 值.take().unwrap_or_default();
+            drop(值);
+            if let Ok(mut g) = 线程册().lock() {
+                g.remove(&id);
+            }
+            Ok(新串(机, &文本))
+        }
+        "thr_cancel" => {
+            let id = match 实参.get(0) {
+                Some(v) => 取数(*v).map(|x| x.floor() as i64).unwrap_or(-1),
+                None => -1,
+            };
+            let 有 = match 线程册().lock() {
+                Ok(mut g) => g.remove(&id).is_some(),
+                Err(_) => false,
+            };
+            if !有 {
+                return Some(Err(错_内置));
+            }
+            Ok(值::数(id as f64))
+        }
+        "thr_count" => {
+            let mut n = 0i64;
+            if let Ok(g) = 线程册().lock() {
+                for 句 in g.values() {
+                    if let Ok(l) = 句.完成.0.lock() {
+                        if l.is_none() {
+                            n += 1;
+                        }
+                    }
+                }
+            }
+            Ok(值::数(n as f64))
+        }
         "run_program" => {
             let w = 取世界(机)?;
             let 命令 = 取串实参(机, 实参, 0);
