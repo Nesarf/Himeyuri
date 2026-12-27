@@ -300,6 +300,43 @@ const Hmyr终端能力 *hmyr_空终端能力(void);
 /* 终端组的六格成员：size、clear、escape、color、hide、show。 */
 size_t hmyr_终端成员表(const Hmyr终端能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
+/* --- 路径组：拼路径与问路径的形状 ---------------------------------------
+ *
+ * 与 capabilities.mjs 的 path 组对应：join、resolve、dirname、basename、
+ * isAbsolute。纯字符串，不读不写世界（resolve 是个例外 —— 它要接上 cwd；
+ * 这一侧也一样，调用方把 cwd 传进来，而不是让这一组自己去问宿主）。
+ *
+ * 与 file 组一样交回 malloc 出来的字符串：所以也有一条 释放。
+ *
+ * 分隔符按平台：Windows 是反斜杠，别处是斜杠 —— 与 Node 的 path 模块同一个
+ * 口径。判据把五行常见形状摆出来两侧对照。 */
+
+typedef struct {
+  const char *const *声明;
+  int 声明数;
+
+  /* 把若干段拼成一条路径并规范化（处理 . 与 .. 与重复分隔符）。
+   * 交回 malloc 出来的串；失败交回 NULL。 */
+  char *(*join)(const char *const *parts, int n);
+
+  /* 从右往左拼，遇到绝对路径就停；一个绝对段都没有时，前面接上 cwd。 */
+  char *(*resolve)(const char *const *parts, int n, const char *cwd);
+
+  char *(*dirname)(const char *p);
+  char *(*basename)(const char *p);
+
+  /* 交回 1 表示是绝对路径，0 表示不是。空串不是绝对路径。 */
+  int (*isAbsolute)(const char *p);
+
+  void (*释放)(char *s);
+} Hmyr路径能力;
+
+const Hmyr路径能力 *hmyr_默认路径能力(void);
+const Hmyr路径能力 *hmyr_空路径能力(void);
+
+/* 路径组的五格成员：join、resolve、dirname、basename、isAbsolute。 */
+size_t hmyr_路径成员表(const Hmyr路径能力 *能力, Hmyr能力成员 *出, size_t 容量);
+
 #ifdef __cplusplus
 }
 #endif
