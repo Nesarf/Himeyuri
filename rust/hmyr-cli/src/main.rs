@@ -105,7 +105,7 @@ fn main() {
     let mut 程参: Vec<String> = vec!["hmyr".to_string()];
     程参.extend(额外);
     桌.参数册 = 程参;
-    let 字节 = match std::fs::read(路径) {
+    let 原始 = match std::fs::read(路径) {
         Ok(b) => b,
         Err(e) => {
             eprintln!("error: cannot read {}: {}", 路径, e);
@@ -113,6 +113,23 @@ fn main() {
         }
     };
     hmyr_host::world::设编译器(include_bytes!("../assets/compile.hmyrb"));
+    // 字节码文件以 HMYRB 魔数开头（或 .hmyrb 后缀，坏文件也照旧报编码错）；
+    // 其余当源码：经嵌入的自举编译器 (self/compile.hmoca) 编成 .hmyrb 再跑。
+    let 是字节码 = 原始.starts_with(b"HMYRB")
+        || 路径.ends_with(".hmyrb")
+        || 路径.ends_with(".hmyrb".to_uppercase().as_str());
+    let 字节 = if 是字节码 {
+        原始
+    } else {
+        let 编译世: Arc<dyn 世界> = Arc::new(适配(hmyr_caps::桌面能力::新()));
+        match hmyr_host::world::编译入口文件(路径, 编译世) {
+            Some(b) => b,
+            None => {
+                eprintln!("error 6");
+                std::process::exit(6);
+            }
+        }
+    };
     let (码, 值) = hmyr_host::hmyrb::跑hmyrb带世界(&字节, 入口, Some(Arc::new(适配(桌))));
     if 码 == 0 {
         println!("{}", hmyr_host::数到文(值));

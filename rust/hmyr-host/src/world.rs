@@ -32,8 +32,8 @@ fn 线程册() -> &'static Mutex<HashMap<i64, Arc<线程完成>>> {
     线程表.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-// 源码 → .hmyrb 字节（在调用线程里编译，结果交给 worker）。
-fn 编译源(源: &str, 世界: Arc<dyn 世界>) -> Option<Vec<u8>> {
+// 源码 → .hmyrb 字节（在调用线程里编译，结果交给 worker / 命令行）。
+pub fn 编译源码文本(源: &str, 世界: Arc<dyn 世界>) -> Option<Vec<u8>> {
     let 编 = 编译器字节.get()?;
     let (st, 果) = hmyrb::跑hmyrb出值带参(
         编,
@@ -45,6 +45,68 @@ fn 编译源(源: &str, 世界: Arc<dyn 世界>) -> Option<Vec<u8>> {
         return None;
     }
     hmyrb::写hmyrb(&果).ok()
+}
+
+// 从一行源码里认出 引入/import 的相对路径（引号内那一段）。
+fn 引入路径(行: &str) -> Option<String> {
+    let 行 = 行.trim();
+    let 余 = if let Some(r) = 行.strip_prefix("引入") {
+        r
+    } else if let Some(r) = 行.strip_prefix("import") {
+        r
+    } else {
+        return None;
+    };
+    let 余 = 余.trim_start();
+    let 引 = 余.chars().next()?;
+    if 引 != '"' && 引 != '\'' {
+        return None;
+    }
+    let 闭 = if 引 == '"' { '"' } else { '\'' };
+    let 内 = &余[引.len_utf8()..];
+    let 尾 = 内.find(闭)?;
+    Some(内[..尾].to_string())
+}
+
+// 递归收集 入口文件 的 引入 链：依赖在前，入口在后（同 src/loader.mjs 的顺序）。
+fn 收集源(路径: &std::path::Path, 世: &dyn 世界, 已访: &mut Vec<std::path::PathBuf>, 出: &mut String) -> bool {
+    let 规范 = match std::fs::canonicalize(路径) {
+        Ok(p) => p,
+        Err(_) => 路径.to_path_buf(),
+    };
+    if 已访.iter().any(|p| p == &规范) {
+        return false; // 环：照 loader 的规矩报错，不递归。
+    }
+    已访.push(规范);
+    let 字节 = match 世.读(&路径.to_string_lossy()) {
+        Some(b) => b,
+        None => return false,
+    };
+    let 文 = String::from_utf8_lossy(&字节).into_owned();
+    let 目录 = 路径.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+    for 行 in 文.split('\n') {
+        if let Some(相对) = 引入路径(行) {
+            let 子 = 目录.join(&相对);
+            if !收集源(&子, 世, 已访, 出) {
+                return false;
+            }
+        }
+    }
+    出.push_str(&文);
+    if !出.ends_with('\n') {
+        出.push('\n');
+    }
+    true
+}
+
+// 源码入口：入口路径 → 拼好的源码 → .hmyrb 字节。读文件与编译都走同一 世界。
+pub fn 编译入口文件(路径: &str, 世界: Arc<dyn 世界>) -> Option<Vec<u8>> {
+    let mut 源 = String::new();
+    let mut 已访 = Vec::new();
+    if !收集源(std::path::Path::new(路径), &*世界, &mut 已访, &mut 源) {
+        return None;
+    }
+    编译源码文本(&源, 世界)
 }
 
 fn 字面到文(v: &字面值) -> String {
@@ -432,7 +494,7 @@ pub(crate) fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<R
             let 入口 = 取串实参(机, 实参, 1);
             let id = 下号.fetch_add(1, Ordering::SeqCst);
             let 完成对: Arc<(Mutex<Option<String>>, Condvar)> = Arc::new((Mutex::new(None), Condvar::new()));
-            let 编译后 = 编译源(&源, w.clone());
+            let 编译后 = 编译源码文本(&源, w.clone());
             let 字节 = match 编译后 {
                 Some(b) => b,
                 None => {

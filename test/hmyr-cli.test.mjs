@@ -160,6 +160,29 @@ if (!有cargo) {
     ok("坏源码的 worker 交回空串", 戊.status === 0 && 戊.out === "0", JSON.stringify(戊));
   }
 
+  // 源码入口：.hmoca 不经 JS 工具，直接由嵌入的自举编译器编成 .hmyrb 再跑。
+  {
+    const 直接 = spawnSync(可执行, [path.join(ROOT, "examples/hello.hmoca"), "main"], { encoding: "utf8", timeout: 60000 });
+    ok("源码入口直接跑 examples/hello.hmoca：输出 5",
+       直接.status === 0 && String(直接.stdout || "").trim() === "5",
+       "status=" + 直接.status + " out=" + JSON.stringify(String(直接.stdout || "").trim()) + " err=" + JSON.stringify(String(直接.stderr || "").trim()));
+
+    const 次 = path.join(临, "src-import");
+    fs.mkdirSync(次, { recursive: true });
+    fs.writeFileSync(path.join(次, "lib.hmoca"), "fn twice(n: Int) -> Int {\n  return n * 2\n}\n");
+    fs.writeFileSync(path.join(次, "main.hmoca"), "引入 \"./lib.hmoca\"\nfn main() -> Int {\n  return twice(21)\n}\n");
+    const 导入 = spawnSync(可执行, [path.join(次, "main.hmoca"), "main"], { encoding: "utf8", timeout: 60000 });
+    ok("源码入口带 引入：输出 42",
+       导入.status === 0 && String(导入.stdout || "").trim() === "42",
+       "status=" + 导入.status + " out=" + JSON.stringify(String(导入.stdout || "").trim()) + " err=" + JSON.stringify(String(导入.stderr || "").trim()));
+
+    const 坏路 = 写源("bad-src.hmoca", "fn (\n");
+    const 坏 = spawnSync(可执行, [坏路, "main"], { encoding: "utf8", timeout: 60000 });
+    ok("坏源码：退出码 6、stderr 以 error 6",
+       坏.status === 6 && String(坏.stderr || "").trim().startsWith("error 6"),
+       "status=" + 坏.status + " err=" + JSON.stringify(String(坏.stderr || "").trim()));
+  }
+
   // 入口函数不存在：退出码非 0，stderr 以 error 开头。
   {
     const 层 = loadUnit(path.join(ROOT, "examples/hello.hmoca"));

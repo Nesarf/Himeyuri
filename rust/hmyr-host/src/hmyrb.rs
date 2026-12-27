@@ -430,6 +430,9 @@ pub(crate) fn 写hmyrb(结果: &字面值) -> Result<Vec<u8>, i32> {
         Some(字面值::元组(t)) => t.clone(),
         _ => return Err(super::错_编码),
     };
+    if 函数们.is_empty() {
+        return Err(super::错_编码);
+    }
     let mut w = 字节写者::新();
     for c in [0x48u8, 0x4d, 0x59, 0x52, 0x42] {
         w.u8(c);
