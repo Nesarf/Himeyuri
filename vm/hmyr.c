@@ -237,11 +237,26 @@ static char **列目录(const char *utf8, uint32_t *out_n) {
 static 线程局部 size_t g_mem_live = 0;
 static 线程局部 size_t g_mem_peak = 0;
 
-/* 分配上限。默认四吉字节 —— 这台机器没有回收，于是一个平方级的累积能把
- * 整台机器的内存吃满，而「没有 GC」不等于「可以吃满」。
- * 超过就明确退出（退出码 71），不让操作系统去收拾。
- * HMYR_MEM_LIMIT 改这个数（兆字节）；给 0 表示不限，只给查的人用。 */
-static 线程局部 size_t g_mem_limit = (size_t)4 * 1024 * 1024 * 1024;
+/* 分配上限。分级运行时：六个级别按十倍的台阶排，从 100 KB 到 10000 MB。
+ *   0  100 KB   1  1000 KB   2  10 MB   3  100 MB   4  1000 MB   5  10000 MB
+ * 默认在级别 2（10 MB）。HMYR_TIER 选级别（0..5），HMYR_MEM_LIMIT（兆字节）
+ * 仍可覆盖级别 —— 给 0 表示不限，只给查的人用。
+ *
+ * 为什么默认是 10 MB 而不是原来的 4 GB：这台机器没有回收，于是一个平方级的
+ * 累积能把整台机器的内存吃满，而「没有 GC」不等于「可以吃满」。超过就明确退出
+ * （退出码 71），不让操作系统去收拾。需要更多配额的调用方自己报 HMYR_TIER。 */
+#define 级数 6
+static const size_t g_tier_bytes[级数] = {
+  (size_t)100 * 1024,          /* 0: 100 KB */
+  (size_t)1000 * 1024,         /* 1: 1000 KB */
+  (size_t)10 * 1024 * 1024,    /* 2: 10 MB */
+  (size_t)100 * 1024 * 1024,   /* 3: 100 MB */
+  (size_t)1000 * 1024 * 1024,  /* 4: 1000 MB */
+  (size_t)10000 * 1024 * 1024, /* 5: 10000 MB */
+};
+#define 默认级 2
+static 线程局部 int g_tier = 默认级;
+static 线程局部 size_t g_mem_limit = (size_t)10 * 1024 * 1024;
 
 /* 让路：这台机器不只跑这一个程序。可用物理内存低于这道水位时先歇一下，
  * 等别人走完再分配；一直低就明确退出 —— 把内存吃满会触发系统那一层的内存压缩，
@@ -295,9 +310,10 @@ static void 记一笔(size_t n) {
   if (g_mem_limit && g_mem_live > g_mem_limit) {
     fprintf(stderr,
             "hmyr: this run went past its memory limit: %llu MB allocated and nothing is reclaimed "
-            "(limit %llu MB; HMYR_MEM_LIMIT changes it, 0 means no limit)\n",
+            "(limit %llu MB; tier %d, HMYR_TIER 0..5 sets it, HMYR_MEM_LIMIT overrides, 0 means no limit)\n",
             (unsigned long long)(g_mem_live / (1024 * 1024)),
-            (unsigned long long)(g_mem_limit / (1024 * 1024)));
+            (unsigned long long)(g_mem_limit / (1024 * 1024)),
+            g_tier);
     exit(71);
   }
   让一让(n);
@@ -6751,7 +6767,14 @@ int main(int argc, char **argv) {
   回收从档位(argc > 1 ? argv[1] : NULL);
 #endif
   {
-    /* 上限：给了就照给的，给 0 表示不限。 */
+    /* 分级运行时：HMYR_TIER 选级别（0..5），不认得的数落回默认级；
+     * HMYR_MEM_LIMIT（兆字节）仍可覆盖级别 —— 给 0 表示不限。 */
+    const char *t = getenv("HMYR_TIER");
+    if (t) {
+      long v = atol(t);
+      if (v >= 0 && v < 级数) g_tier = (int)v;
+    }
+    g_mem_limit = g_tier_bytes[g_tier];
     const char *ml = getenv("HMYR_MEM_LIMIT");
     if (ml) {
       long v = atol(ml);
