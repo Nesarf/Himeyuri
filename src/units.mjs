@@ -13,10 +13,28 @@
 //
 // 规矩照 src/text.mjs：长度按码元数、下标取一个码元、比较按码元序。
 // 这一份不另立一套，它只是同一套规矩换了一个底。
+//
+// 2026-12-18：批 1 里第二件真迁走的 —— 切、拼、比、码点四个算法搬进 rust/units/
+// （wasm）。这里留下薄壳：宿主串与码元序列的桥、长度与下标那几条直读、以及「述」。
+// 每次调 wasm 前把数组放进线性内存，出来再读成新的 Uint16Array。
 
-const 高位起 = 0xD800;
-const 低位起 = 0xDC00;
-const 十六位 = 0x10000;
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const 根 = path.dirname(fileURLToPath(import.meta.url));
+const 模块 = new WebAssembly.Module(fs.readFileSync(path.join(根, "..", "rust", "units", "units.wasm")));
+const 导出 = new WebAssembly.Instance(模块).exports;
+const 内存 = 导出.memory;
+
+const 视 = (ptr, len) => new Uint16Array(内存.buffer, ptr, len);
+
+const 放入 = (a) => {
+  const n = a.length > 0 ? a.length : 1;
+  const p = 导出.alloc(n);
+  if (a.length) 视(p, a.length).set(a);
+  return p;
+};
 
 export const 是码元序列 = (v) => v instanceof Uint16Array;
 
@@ -39,52 +57,55 @@ export const 长 = (a) => a.length;
 export const 在界内 = (a, i) => i >= 0 && i < a.length;
 export const 元 = (a, i) => a[i];
 
-// 三、切片。自己复制，不走 Array.prototype.slice —— 那是容器的库函数，
-// 而这一层要证明的是「复制这一段码元」这件事自己能做。
-//
-// 起止要夹，因为码元序列没有「越界自动截断」这种性质：读一个没有的位置会拿到
-// 未定义，而把它写进一块十六位的内存会悄悄变成零。夹在合法区间里，
-// 于是它与 src/text.mjs 的 切 在合法区间内的结果相同（negatives 由调用处先夹好）。
+// 三、切片。起止的夹取在 Rust 那一侧（范围与原来同一个规矩）。
 export const 切 = (a, 起, 止) => {
-  const 起2 = 起 < 0 ? 0 : 起 > a.length ? a.length : 起;
-  const 止2 = 止 < 起2 ? 起2 : 止 > a.length ? a.length : 止;
-  const n = 止2 - 起2;
-  const 出 = new Uint16Array(n);
-  for (let i = 0; i < n; i++) 出[i] = a[起2 + i];
+  const n = a.length > 0 ? a.length : 1;
+  const 入 = 放入(a);
+  const 出区 = 导出.alloc(n);
+  const 数 = 导出.units_slice(入, a.length, 起, 止, 出区);
+  const 出 = new Uint16Array(数);
+  if (数) 出.set(视(出区, 数));
+  导出.free(入, n);
+  导出.free(出区, n);
   return 出;
 };
 
 // 拼接：新建一块，两段各抄一遍。
 export const 拼 = (a, b) => {
-  const 出 = new Uint16Array(a.length + b.length);
-  for (let i = 0; i < a.length; i++) 出[i] = a[i];
-  for (let i = 0; i < b.length; i++) 出[a.length + i] = b[i];
+  const 共 = a.length + b.length;
+  const 容 = 共 > 0 ? 共 : 1;
+  const 入甲 = 放入(a);
+  const 入乙 = 放入(b);
+  const 出区 = 导出.alloc(容);
+  const 数 = 导出.units_concat(入甲, a.length, 入乙, b.length, 出区);
+  const 出 = new Uint16Array(数);
+  if (数) 出.set(视(出区, 数));
+  导出.free(入甲, a.length > 0 ? a.length : 1);
+  导出.free(入乙, b.length > 0 ? b.length : 1);
+  导出.free(出区, 容);
   return 出;
 };
 
 // 比较：按码元序，交回 -1 / 0 / 1。前缀相同的短的那个更小。
 export const 比 = (a, b) => {
-  const n = a.length < b.length ? a.length : b.length;
-  for (let i = 0; i < n; i++) {
-    if (a[i] < b[i]) return -1;
-    if (a[i] > b[i]) return 1;
-  }
-  return a.length < b.length ? -1 : a.length > b.length ? 1 : 0;
+  const 入甲 = 放入(a);
+  const 入乙 = 放入(b);
+  const r = 导出.units_compare(入甲, a.length, 入乙, b.length);
+  导出.free(入甲, a.length > 0 ? a.length : 1);
+  导出.free(入乙, b.length > 0 ? b.length : 1);
+  return r;
 };
 
-// 码点 → 一个或两个码元的序列。代理对在这里被算出来，而不是抄一个公式了事。
-// 超出范围交回 null，调用处报哪一个编号是它的事（与 numbers 的 收 同一个立场）。
+// 码点 → 一个或两个码元的序列。超出范围交回 null，调用处报哪一个编号是它的事。
 export const 码点 = (cp) => {
-  if (cp < 0 || cp > 0x10FFFF) return null;
-  if (cp >= 十六位) {
-    const v = cp - 十六位;
-    const 出 = new Uint16Array(2);
-    出[0] = 高位起 + (v >> 10);
-    出[1] = 低位起 + (v & 0x3FF);
-    return 出;
+  const 出区 = 导出.alloc(2);
+  const 数 = 导出.units_codepoint(cp, 出区);
+  let 出 = null;
+  if (数 > 0) {
+    出 = new Uint16Array(数);
+    出.set(视(出区, 数));
   }
-  const 出 = new Uint16Array(1);
-    出[0] = cp;
+  导出.free(出区, 2);
   return 出;
 };
 

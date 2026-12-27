@@ -29,15 +29,18 @@ const ok = (label, condition, detail = "") => {
   else { failed++; console.log("  不通过  " + label + (detail ? "  " + detail : "")); }
 };
 
-// 清单行长这样，两个空格、一个全角中点（U+30FB）、名字、层，core 后面还跟一个批号：
-//   ・lexer.mjs core 3
+// 清单行长这样，两个空格、一个全角中点（U+30FB）、名字、层，core 后面跟一个批号，
+// 或者跟「不迁」（那一件留在 JS，理由写在正文里）：
+//   ・lexer.mjs core 3      ・vm-values.mjs core 不迁
 const listed = new Map();
 const 批 = new Map();
+const 不迁 = new Set();
 for (const line of fs.readFileSync(LIST, "utf8").split("\n")) {
-  const m = line.match(/^ {2}\u30fb(\S+\.mjs)\s+(\S+)(?:\s+(\d+))?\s*$/);
+  const m = line.match(/^ {2}\u30fb(\S+\.mjs)\s+(\S+)(?:\s+(\d+|不迁))?\s*$/);
   if (m) {
     listed.set(m[1], m[2]);
-    if (m[3] !== undefined) 批.set(m[1], Number(m[3]));
+    if (m[3] === "不迁") 不迁.add(m[1]);
+    else if (m[3] !== undefined) 批.set(m[1], Number(m[3]));
   }
 }
 const onDisk = fs.readdirSync(SRC).filter((n) => n.endsWith(".mjs")).sort();
@@ -142,13 +145,14 @@ console.log("五、每张账的分项加起来等于它的总量");
 // 那句：这张表现在多一个用处）。三十件 core 按依赖深度切成四批，迁的时候按批走 ——
 // 一批换完，下一批依赖的件已经在上一批里换过。判据只钉住表本身：core 必须带批、
 // tool 不许带批、批号从 1 起连续且没有空批；迁走一份就从表里删一行，剩下的数自然少。
-console.log("六、每一份 core 都排到了某一批，tool 不排批");
+console.log("六、每一份 core 都排到了某一批（或标着不迁），tool 不排批");
 {
   const coreNames = [...listed].filter(([, l]) => l === "core").map(([f]) => f);
-  const 无批 = coreNames.filter((f) => !批.has(f));
-  ok("每一份 core 都写了批号", 无批.length === 0, 无批.join(" "));
+  const 无批 = coreNames.filter((f) => !批.has(f) && !不迁.has(f));
+  ok("每一份 core 都写了批号，或标了不迁", 无批.length === 0, 无批.join(" "));
   const 带批的tool = [...listed].filter(([f, l]) => l === "tool" && 批.has(f)).map(([f]) => f);
   ok("tool 不带批号", 带批的tool.length === 0, 带批的tool.join(" "));
+  ok("标着不迁的件不在批号里", [...不迁].every((f) => !批.has(f)), [...不迁].join(" "));
   {
     const 号们 = [...批.values()];
     const 最大 = 号们.length ? Math.max(...号们) : 0;
