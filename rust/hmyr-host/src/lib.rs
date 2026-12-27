@@ -144,6 +144,7 @@ enum 指令 {
     索引,
     字段(u32, u32),
     记录(u32, u32),
+    调函数(u32, u32, u32),
 }
 
 const 错_除零: i32 = 1;
@@ -156,6 +157,27 @@ const 错_槽越界: i32 = 7;
 const 错_越界: i32 = 8;
 const 错_字段: i32 = 9;
 const 错_未定义: i32 = 10;
+const 错_参数: i32 = 11;
+const 错_深度: i32 = 12;
+
+// 与 src/vm.mjs 的 深限 同一条规矩：默认 500 层。
+const 深限: usize = 500;
+
+struct 函数 {
+    名: Vec<u16>,
+    参数量: usize,
+    槽数: usize,
+    码起: usize,
+    码长: usize,
+}
+
+struct 保存帧 {
+    码起: usize,
+    码长: usize,
+    pc: usize,
+    槽: Vec<值>,
+    栈: Vec<值>,
+}
 
 struct 机 {
     槽: Vec<值>,
@@ -164,6 +186,9 @@ struct 机 {
     堆: 堆,
     停机: Option<i32>,
     步: u64,
+    码起: usize,
+    码长: usize,
+    返回栈: Vec<保存帧>,
 }
 
 impl 机 {
@@ -205,19 +230,27 @@ impl 机 {
             let mut 根 = self.栈.clone();
             根.extend(self.槽.iter().copied());
             根.extend(self.全局.iter().map(|(_, v)| *v));
+            for 帧 in &self.返回栈 {
+                根.extend(帧.栈.iter().copied());
+                根.extend(帧.槽.iter().copied());
+            }
             self.堆.收集(&根);
         }
     }
 }
 
-fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
+fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -> (i32, f64) {
+    let 入口 = &函数们[主];
     let mut 机 = 机 {
-        槽: vec![值::空; 槽数],
+        槽: vec![值::空; 入口.槽数],
         栈: Vec::new(),
         全局: Vec::new(),
         堆: 堆::新(),
         停机: None,
         步: 0,
+        码起: 入口.码起,
+        码长: 入口.码长,
+        返回栈: Vec::new(),
     };
     let mut pc: usize = 0;
     loop {
@@ -229,11 +262,12 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
             break;
         }
         机.步 += 1;
-        if pc >= 码.len() {
+        if pc >= 机.码长 {
             机.停机 = Some(错_跑出界);
             break;
         }
-        match 码[pc] {
+        let 起 = 机.码起;
+        match 码[起 + pc] {
             指令::常量(x) => {
                 机.栈.push(值::数(x));
                 pc += 1;
@@ -389,10 +423,22 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
                 if 机.停机.is_some() {
                     break;
                 }
-                return match v {
-                    值::数(n) => (0, n),
-                    _ => (错_类型, 0.0),
-                };
+                match 机.返回栈.pop() {
+                    Some(保存) => {
+                        机.码起 = 保存.码起;
+                        机.码长 = 保存.码长;
+                        机.槽 = 保存.槽;
+                        机.栈 = 保存.栈;
+                        机.栈.push(v);
+                        pc = 保存.pc;
+                    }
+                    None => {
+                        return match v {
+                            值::数(n) => (0, n),
+                            _ => (错_类型, 0.0),
+                        };
+                    }
+                }
             }
             指令::等 | 指令::不等 | 指令::小 | 指令::大 | 指令::小等 | 指令::大等 => {
                 let b = 机.弹();
@@ -400,7 +446,7 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
                 if 机.停机.is_some() {
                     break;
                 }
-                let 运算 = 码[pc];
+                let 运算 = 码[起 + pc];
                 if let (值::串(ha), 值::串(hb)) = (a, b) {
                     let mut 比 = 0i32;
                     if let (Some(Some(堆对象::串(sa))), Some(Some(堆对象::串(sb)))) = (
@@ -704,6 +750,53 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
                 机.可能收();
                 pc += 1;
             }
+            指令::调函数(off, len, argc) => {
+                let o = off as usize;
+                let l = len as usize;
+                if o + l > 串表.len() {
+                    机.停机 = Some(错_越界);
+                    break;
+                }
+                let 名 = &串表[o..o + l];
+                let 被调 = match 函数们.iter().find(|f| f.名.as_slice() == 名) {
+                    Some(f) => f,
+                    None => {
+                        机.停机 = Some(错_未定义);
+                        break;
+                    }
+                };
+                let n = argc as usize;
+                if n != 被调.参数量 {
+                    机.停机 = Some(错_参数);
+                    break;
+                }
+                if 机.栈.len() < n {
+                    机.停机 = Some(错_栈下溢);
+                    break;
+                }
+                if 机.返回栈.len() >= 深限 {
+                    机.停机 = Some(错_深度);
+                    break;
+                }
+                let 起参 = 机.栈.len() - n;
+                let 实参: Vec<值> = 机.栈.drain(起参..).collect();
+                let 旧槽 = std::mem::replace(&mut 机.槽, vec![值::空; 被调.槽数]);
+                for i in 0..n {
+                    机.槽[i] = 实参[i];
+                }
+                let 旧栈 = std::mem::replace(&mut 机.栈, Vec::new());
+                机.返回栈.push(保存帧 {
+                    码起: 机.码起,
+                    码长: 机.码长,
+                    pc: pc + 1,
+                    槽: 旧槽,
+                    栈: 旧栈,
+                });
+                机.码起 = 被调.码起;
+                机.码长 = 被调.码长;
+                pc = 0;
+                continue;
+            }
         }
     }
     (机.停机.unwrap_or(0), 0.0)
@@ -758,7 +851,46 @@ pub extern "C" fn gc_runs() -> u32 {
     收集次数.load(Ordering::Relaxed)
 }
 
-/// 每条指令五个 u32：[op, a, b, f64 低 32, f64 高 32]。串表是另一块 u16 内存。
+/// 一条指令由五个 u32 组成：[op, a, b, f64 低 32, f64 高 32]。
+/// 调函数把 argc 放在第三格（原本放 f64 低 32 的那一格），名字在串表里。
+fn 解指令(op: u32, a: u32, bb: u32, w3: u32, val: f64) -> Result<指令, i32> {
+    Ok(match op {
+        0 => 指令::常量(val),
+        1 => 指令::取(a),
+        2 => 指令::存(a, bb != 0),
+        3 => 指令::弃,
+        4 => 指令::负,
+        5 => 指令::加,
+        6 => 指令::减,
+        7 => 指令::乘,
+        8 => 指令::除,
+        9 => 指令::布尔,
+        10 => 指令::跳(a),
+        11 => 指令::假跳(a),
+        12 => 指令::真跳(a),
+        13 => 指令::返回,
+        14 => 指令::等,
+        15 => 指令::不等,
+        16 => 指令::小,
+        17 => 指令::大,
+        18 => 指令::小等,
+        19 => 指令::大等,
+        20 => 指令::常量串(a, bb),
+        21 => 指令::组(a),
+        22 => 指令::索引,
+        23 => 指令::字段(a, bb),
+        24 => 指令::记录(a, bb),
+        25 => 指令::余,
+        26 => 指令::假跳留(a),
+        27 => 指令::真跳留(a),
+        28 => 指令::全域取(a, bb),
+        29 => 指令::全域存(a, bb),
+        30 => 指令::调函数(a, bb, w3),
+        _ => return Err(错_编码),
+    })
+}
+
+/// 单函数入口：一条连续的指令流，入口叫 main、没有参数。
 /// 交回：0 成功（out 里是结果），否则是错码。
 #[no_mangle]
 pub extern "C" fn run(ptr: *const u32, words: u32, slots: u32, strs: *const u16, strs_len: u32, out: *mut f64) -> i32 {
@@ -776,46 +908,93 @@ pub extern "C" fn run(ptr: *const u32, words: u32, slots: u32, strs: *const u16,
     let mut k = 0;
     while k < n / 5 {
         let b = &w[k * 5..k * 5 + 5];
-        let a = b[1];
-        let bb = b[2];
         let val = f64::from_bits(((b[4] as u64) << 32) | (b[3] as u64));
-        let instr = match b[0] {
-            0 => 指令::常量(val),
-            1 => 指令::取(a),
-            2 => 指令::存(a, bb != 0),
-            3 => 指令::弃,
-            4 => 指令::负,
-            5 => 指令::加,
-            6 => 指令::减,
-            7 => 指令::乘,
-            8 => 指令::除,
-            9 => 指令::布尔,
-            10 => 指令::跳(a),
-            11 => 指令::假跳(a),
-            12 => 指令::真跳(a),
-            13 => 指令::返回,
-            14 => 指令::等,
-            15 => 指令::不等,
-            16 => 指令::小,
-            17 => 指令::大,
-            18 => 指令::小等,
-            19 => 指令::大等,
-            20 => 指令::常量串(a, bb),
-            21 => 指令::组(a),
-            22 => 指令::索引,
-            23 => 指令::字段(a, bb),
-            24 => 指令::记录(a, bb),
-            25 => 指令::余,
-            26 => 指令::假跳留(a),
-            27 => 指令::真跳留(a),
-            28 => 指令::全域取(a, bb),
-            29 => 指令::全域存(a, bb),
-            _ => return 错_编码,
+        let instr = match 解指令(b[0], b[1], b[2], b[3], val) {
+            Ok(i) => i,
+            Err(e) => return e,
         };
         码.push(instr);
         k += 1;
     }
-    let (st, v) = 跑(&码, slots as usize, 串表);
+    let 函数们 = vec![函数 {
+        名: "main".encode_utf16().collect(),
+        参数量: 0,
+        槽数: slots as usize,
+        码起: 0,
+        码长: 码.len(),
+    }];
+    let (st, v) = 跑程序(&函数们, 0, &码, 串表);
+    if st == 0 && !out.is_null() {
+        unsafe {
+            *out = v;
+        }
+    }
+    st
+}
+
+/// 多函数程序：w[0] = 主函数序号，w[1] = 函数个数；随后每个函数六个 u32
+/// （名字串偏移、名字串长、参数量、槽数、码起、码数），余下是 5 字一条的指令。
+/// 码起/码数是相对于指令块起点的指令序号。
+fn 解程序(w: &[u32], 串表: &[u16]) -> Result<(Vec<函数>, usize, Vec<指令>), i32> {
+    if w.len() < 2 {
+        return Err(错_编码);
+    }
+    let 主 = w[0] as usize;
+    let n = w[1] as usize;
+    if n == 0 || 主 >= n {
+        return Err(错_编码);
+    }
+    let 头 = 2 + n * 6;
+    if w.len() < 头 || (w.len() - 头) % 5 != 0 {
+        return Err(错_编码);
+    }
+    let 条数 = (w.len() - 头) / 5;
+    let mut 函数们 = Vec::with_capacity(n);
+    for i in 0..n {
+        let b = &w[2 + i * 6..2 + i * 6 + 6];
+        let o = b[0] as usize;
+        let l = b[1] as usize;
+        if o + l > 串表.len() {
+            return Err(错_越界);
+        }
+        let 码起 = b[4] as usize;
+        let 码长 = b[5] as usize;
+        if 码起 + 码长 > 条数 {
+            return Err(错_编码);
+        }
+        函数们.push(函数 {
+            名: 串表[o..o + l].to_vec(),
+            参数量: b[2] as usize,
+            槽数: b[3] as usize,
+            码起,
+            码长,
+        });
+    }
+    let mut 码 = Vec::with_capacity(条数);
+    for k in 0..条数 {
+        let b = &w[头 + k * 5..头 + k * 5 + 5];
+        let val = f64::from_bits(((b[4] as u64) << 32) | (b[3] as u64));
+        match 解指令(b[0], b[1], b[2], b[3], val) {
+            Ok(i) => 码.push(i),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok((函数们, 主, 码))
+}
+
+#[no_mangle]
+pub extern "C" fn run_program(ptr: *const u32, words: u32, strs: *const u16, strs_len: u32, out: *mut f64) -> i32 {
+    let w = unsafe { std::slice::from_raw_parts(ptr, words as usize) };
+    let 串表: &[u16] = if strs_len == 0 || strs.is_null() {
+        &[]
+    } else {
+        unsafe { std::slice::from_raw_parts(strs, strs_len as usize) }
+    };
+    let (函数们, 主, 码) = match 解程序(w, 串表) {
+        Ok(x) => x,
+        Err(e) => return e,
+    };
+    let (st, v) = 跑程序(&函数们, 主, &码, 串表);
     if st == 0 && !out.is_null() {
         unsafe {
             *out = v;

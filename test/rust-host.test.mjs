@@ -5,9 +5,9 @@
 // 第一节之后是数值子集，第二节后半起是带堆的那一版：串（UTF-16 码元）、元组、记录，
 // 以及标记清扫的 GC（阈值由 set_threshold 压低，跑一个循环看 gc_runs 有没有动）。
 //
-// 七节：一、wasm 产物与导出；二、同一批程序两台机器同一个答案；三、除零两台都停；
-// 四、反向：不认的操作码交回错码 6；五、GC 会动；六、步数上限与错误路径；
-// 七、cargo 在的话从源码重编一遍。
+// 八节：一、wasm 产物与导出；二、同一批程序两台机器同一个答案；三、除零两台都停；
+// 四、反向：不认的操作码交回错码 6；五、GC 会动（含跨调用的根）；六、步数上限与错误路径；
+// 七、cargo 在的话从源码重编一遍；八、调函数：函数表与调用帧。
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,15 +28,15 @@ const 码表 = {
   常量: 0, 取: 1, 存: 2, 弃: 3, 负: 4, 加: 5, 减: 6, 乘: 7, 除: 8, 布尔: 9,
   跳: 10, 假跳: 11, 真跳: 12, 返回: 13, 等: 14, 不等: 15, 小: 16, 大: 17, 小等: 18, 大等: 19,
   常量串: 20, 组: 21, 索引: 22, 字段: 23, 记录: 24,
-  余: 25, 假跳留: 26, 真跳留: 27, 全域取: 28, 全域存: 29,
+  余: 25, 假跳留: 26, 真跳留: 27, 全域取: 28, 全域存: 29, 调函数: 30,
 };
 
 console.log("一、wasm 产物与导出");
 ok("rust/hmyr-host/hmyr_host.wasm 在盘上", fs.existsSync(WASM), WASM);
 const 模块 = new WebAssembly.Module(fs.readFileSync(WASM));
 const 导出 = new WebAssembly.Instance(模块).exports;
-ok("导出 alloc_words / alloc_out / run / set_threshold / gc_runs",
-   ["alloc_words", "alloc_out", "run", "set_threshold", "gc_runs"].every((k) => typeof 导出[k] === "function"),
+ok("导出 alloc_words / alloc_out / run / run_program / set_threshold / gc_runs",
+   ["alloc_words", "alloc_out", "run", "run_program", "set_threshold", "gc_runs"].every((k) => typeof 导出[k] === "function"),
    Object.keys(导出).join(" "));
 
 const 编 = (指令们, 槽数) => {
@@ -67,6 +67,7 @@ const 编 = (指令们, 槽数) => {
       推("记录", start, 名.length);
     }
     else if (op === "存") 推("存", it[1], it[2] === true ? 1 : 0);
+    else if (op === "调函数") { const off = 放串(it[1]); 字.push(码表["调函数"], off, it[1].length, it[2], 0); }
     else if (op === "全域取" || op === "全域存") { const off = 放串(it[1]); 推(op, off, it[1].length); }
     else if (op === "假跳留" || op === "真跳留") 推(op, it[1]);
     else if (op === "取" || op === "跳" || op === "假跳" || op === "真跳") 推(op, it[1]);
@@ -100,6 +101,7 @@ const JS码 = (指令们) => 指令们.map((it) => {
   if (op === "组") return { op: "组", a: it[1] };
   if (op === "存") return { op, a: it[1], b: it[2] === true };
   if (op === "全域取" || op === "全域存") return { op, a: it[1] };
+  if (op === "调函数") return { op, a: it[1], b: it[2] };
   if (["取", "跳", "假跳", "真跳", "假跳留", "真跳留"].includes(op)) return { op, a: it[1] };
   return { op };
 });
@@ -112,6 +114,85 @@ const JS跑 = (指令们, 槽数) => {
   };
   const vm = new 虚拟机(程序, { capabilities: 能力, write: () => {} });
   return vm.调用("main", [], null);
+};
+
+// 多函数程序：头部是 [主函数序号, 函数个数]，随后每函数六个 u32
+// （名字串偏移、名字串长、参数量、槽数、码起、码数），再是指令块。
+const 编程序 = (函们, 主名 = "main") => {
+  const 串 = [];
+  const 放串 = (s) => {
+    const off = 串.length;
+    for (let i = 0; i < s.length; i++) 串.push(s.charCodeAt(i));
+    return off;
+  };
+  const 码块 = [];
+  for (const 函 of 函们) {
+    const 字 = [];
+    const 推 = (op, a = 0, b = 0, val = undefined) => {
+      const 位 = new DataView(new ArrayBuffer(8));
+      if (val !== undefined) 位.setFloat64(0, val, true);
+      字.push(码表[op], a, b, 位.getUint32(0, true), 位.getUint32(4, true));
+    };
+    for (const it of 函.码) {
+      const op = it[0];
+      if (op === "常量") 推("常量", 0, 0, it[1]);
+      else if (op === "常量串") { const off = 放串(it[1]); 推("常量串", off, it[1].length); }
+      else if (op === "字段") { const off = 放串(it[1]); 推("字段", off, it[1].length); }
+      else if (op === "记录") {
+        const 名 = it[1];
+        const start = 串.length;
+        for (const nm of 名) {
+          串.push(nm.length);
+          for (let i = 0; i < nm.length; i++) 串.push(nm.charCodeAt(i));
+        }
+        推("记录", start, 名.length);
+      }
+      else if (op === "存") 推("存", it[1], it[2] === true ? 1 : 0);
+      else if (op === "调函数") { const off = 放串(it[1]); 字.push(码表["调函数"], off, it[1].length, it[2], 0); }
+      else if (op === "全域取" || op === "全域存") { const off = 放串(it[1]); 推(op, off, it[1].length); }
+      else if (op === "假跳留" || op === "真跳留") 推(op, it[1]);
+      else if (op === "取" || op === "跳" || op === "假跳" || op === "真跳") 推(op, it[1]);
+      else if (op === "组") 推("组", it[1]);
+      else 推(op, 0, 0);
+    }
+    码块.push(字);
+  }
+  const 主 = 函们.findIndex((f) => f.名 === 主名);
+  if (主 < 0) throw new Error("没有主函数 " + 主名);
+  const 头字 = [主, 函们.length];
+  let 起 = 0;
+  for (let i = 0; i < 函们.length; i++) {
+    const f = 函们[i];
+    const off = 放串(f.名);
+    头字.push(off, f.名.length, f.参数量 ?? 0, f.槽数, 起, f.码.length);
+    起 += f.码.length;
+  }
+  const 全字 = 头字.concat(...码块);
+  const n = 全字.length;
+  const ptr = 导出.alloc_words(n);
+  const slen = 串.length;
+  const sptr = slen > 0 ? 导出.alloc_words((slen + 1) >> 1) : 0;
+  new Uint32Array(导出.memory.buffer, ptr, n).set(全字);
+  if (slen > 0) new Uint16Array(导出.memory.buffer, sptr, slen).set(串);
+  const out = 导出.alloc_out();
+  const st = 导出.run_program(ptr, n, sptr, slen, out);
+  let 值 = null;
+  if (st === 0) 值 = new Float64Array(导出.memory.buffer, out, 1)[0];
+  导出.free_words(ptr, n);
+  if (slen > 0) 导出.free_words(sptr, (slen + 1) >> 1);
+  导出.free_out(out);
+  return { st, 值 };
+};
+
+const JS跑程序 = (函们, 主名 = "main") => {
+  const 程序 = {
+    函数族: new Map(函们.map((f) => [f.名, {
+      名: f.名, 参数量: f.参数量 ?? 0, 槽数: f.槽数, 效果: [], 码: JS码(f.码),
+    }])),
+    全局册: [],
+  };
+  const vm = new 虚拟机(程序, { capabilities: 能力, write: () => {} });
+  return vm.调用(主名, [], null);
 };
 
 console.log("二、两台机器对同一批程序给同一个答案");
@@ -204,6 +285,28 @@ console.log("五、GC 会动：把阈值压低，跑一个造元组的循环");
   导出.set_threshold(65536);
 }
 
+console.log("五之二、跨调用的 GC：调用者的槽与栈也是根");
+{
+  导出.set_threshold(64);
+  const 函们 = [
+    { 名: "main", 参数量: 0, 槽数: 2, 码: [
+      ["常量", 42], ["组", 1], ["存", 0, true],
+      ["常量", 200], ["存", 1, true],
+      ["取", 1], ["假跳", 14],
+      ["调函数", "garbage", 0], ["弃"],
+      ["取", 1], ["常量", 1], ["减"], ["存", 1, true], ["跳", 5],
+      ["取", 0], ["常量", 0], ["索引"], ["返回"],
+    ] },
+    { 名: "garbage", 参数量: 0, 槽数: 1, 码: [["常量", 1], ["组", 1], ["弃"], ["常量", 7], ["返回"]] },
+  ];
+  const 前 = 导出.gc_runs();
+  const r = 编程序(函们);
+  const 后 = 导出.gc_runs();
+  ok("调用者存的元组还在，答案 42", r.st === 0 && r.值 === 42, JSON.stringify(r));
+  ok("跨调用期间 GC 至少跑过一次", 后 > 前, 前 + " -> " + 后);
+  导出.set_threshold(65536);
+}
+
 console.log("六、步数上限与错误路径");
 {
   导出.set_step_limit(50);
@@ -248,6 +351,69 @@ console.log("七、cargo 在的话从源码重编一遍");
         path.join(ROOT, "rust", "hmyr-host", "Cargo.toml")],
       { encoding: "utf8", timeout: 300000 });
     ok("cargo build 成功", r.status === 0, String(r.stderr).slice(0, 300));
+  }
+}
+
+console.log("八、调函数：函数表与调用帧");
+{
+  const 试 = (名, 函们, 期望) => {
+    const r = 编程序(函们);
+    const j = JS跑程序(函们);
+    ok(名, r.st === 0 && j.ok === true && r.值 === j.值 && r.值 === 期望,
+       "Rust=" + JSON.stringify(r) + " · JS=" + JSON.stringify(j));
+  };
+  试("add(2,3) = 5", [
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [["常量", 2], ["常量", 3], ["调函数", "add", 2], ["返回"]] },
+    { 名: "add", 参数量: 2, 槽数: 2, 码: [["取", 0], ["取", 1], ["加"], ["返回"]] },
+  ], 5);
+  试("递归阶乘 fact(5) = 120", [
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [["常量", 5], ["调函数", "fact", 1], ["返回"]] },
+    { 名: "fact", 参数量: 1, 槽数: 1, 码: [
+      ["取", 0], ["常量", 1], ["小等"], ["假跳", 6],
+      ["常量", 1], ["返回"],
+      ["取", 0], ["取", 0], ["常量", 1], ["减"], ["调函数", "fact", 1], ["乘"], ["返回"],
+    ] },
+  ], 120);
+  试("调用者栈保留：10 + foo(20) = 15", [
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [["常量", 10], ["常量", 20], ["调函数", "foo", 1], ["加"], ["返回"]] },
+    { 名: "foo", 参数量: 1, 槽数: 1, 码: [["常量", 5], ["返回"]] },
+  ], 15);
+  试("非数值返回：foo 交回元组，main 取第 1 项 = 8", [
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [["调函数", "foo", 0], ["常量", 1], ["索引"], ["返回"]] },
+    { 名: "foo", 参数量: 0, 槽数: 1, 码: [["常量", 7], ["常量", 8], ["组", 2], ["返回"]] },
+  ], 8);
+  试("嵌套调用：add(add(1,2),3) = 6", [
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [
+      ["常量", 1], ["常量", 2], ["调函数", "add", 2], ["常量", 3], ["调函数", "add", 2], ["返回"],
+    ] },
+    { 名: "add", 参数量: 2, 槽数: 2, 码: [["取", 0], ["取", 1], ["加"], ["返回"]] },
+  ], 6);
+
+  const 参数错 = 编程序([
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [["常量", 1], ["调函数", "add", 1], ["返回"]] },
+    { 名: "add", 参数量: 2, 槽数: 2, 码: [["取", 0], ["取", 1], ["加"], ["返回"]] },
+  ]);
+  ok("参数数不匹配交回错码 11", 参数错.st === 11, "st=" + 参数错.st);
+
+  const 无名 = 编程序([
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [["调函数", "nope", 0], ["返回"]] },
+  ]);
+  ok("调一个不存在的函数交回错码 10", 无名.st === 10, "st=" + 无名.st);
+
+  const 深 = 编程序([
+    { 名: "main", 参数量: 0, 槽数: 1, 码: [["调函数", "f", 0], ["返回"]] },
+    { 名: "f", 参数量: 0, 槽数: 1, 码: [["调函数", "f", 0], ["返回"]] },
+  ]);
+  ok("调用深度超限交回错码 12", 深.st === 12, "st=" + 深.st);
+
+  {
+    const ptr = 导出.alloc_words(2);
+    new Uint32Array(导出.memory.buffer, ptr, 2).set([0, 0]);
+    const out = 导出.alloc_out();
+    const st = 导出.run_program(ptr, 2, 0, 0, out);
+    ok("空函数表交回错码 6", st === 6, "st=" + st);
+    导出.free_words(ptr, 2);
+    导出.free_out(out);
   }
 }
 
