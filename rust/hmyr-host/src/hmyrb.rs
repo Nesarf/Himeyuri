@@ -237,10 +237,15 @@ pub fn 读hmyrb(字节: &[u8], 入口名: &str) -> Result<程序, i32> {
     Ok(程序 { 函数们, 主, 码, 串表, 字面们 })
 }
 
-/// 读一份 .hmyrb 并跑它，入口默认 main（交给调用方给名字）。
+/// 读一份 .hmyrb 并跑它，入口默认 main（交给调用方给名字）。世界那侧不注入。
 pub fn 跑hmyrb(字节: &[u8], 入口名: &str) -> (i32, f64) {
+    跑hmyrb带世界(字节, 入口名, None)
+}
+
+/// 带世界对象的那一份：hmyr-cli 把 hmyr-caps 的桌面能力适配后传进来。
+pub fn 跑hmyrb带世界(字节: &[u8], 入口名: &str, 世界: Option<std::rc::Rc<dyn super::世界>>) -> (i32, f64) {
     match 读hmyrb(字节, 入口名) {
-        Ok(p) => 跑程序(&p.函数们, p.主, &p.码, &p.串表, &p.字面们),
+        Ok(p) => 跑程序(&p.函数们, p.主, &p.码, &p.串表, &p.字面们, 世界),
         Err(e) => (e, 0.0),
     }
 }

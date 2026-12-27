@@ -52,6 +52,9 @@ pub trait 环境能力 {
     fn 临时(&self) -> Option<String>;
     fn 取(&self, 名: &str) -> Option<String>;
     fn 平台(&self) -> &'static str;
+    fn 码页(&self) -> String {
+        "utf8".to_string()
+    }
 }
 
 pub trait 时间能力 {
@@ -221,6 +224,28 @@ impl 环境能力 for 桌面能力 {
     }
     fn 平台(&self) -> &'static str {
         std::env::consts::OS
+    }
+    fn 码页(&self) -> String {
+        if !cfg!(target_os = "windows") {
+            return "utf8".to_string();
+        }
+        if let Ok(o) = std::process::Command::new("cmd").args(["/c", "chcp"]).output() {
+            let s = String::from_utf8_lossy(&o.stdout).into_owned();
+            let mut 数 = String::new();
+            for c in s.chars() {
+                if c.is_ascii_digit() {
+                    数.push(c);
+                } else if 数.len() >= 3 {
+                    break;
+                } else if !数.is_empty() {
+                    数.clear();
+                }
+            }
+            if 数.len() >= 3 {
+                return 数;
+            }
+        }
+        "unknown".to_string()
     }
 }
 

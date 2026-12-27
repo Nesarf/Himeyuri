@@ -3,6 +3,7 @@
 //! 2026-12-18：按 design/RUSTHOST.txt 那一页。第一版只有数值子集；这一版加上
 //! 句柄堆与两种聚合值（元组、记录）和串。回收用标记清扫，根是槽与栈。
 
+use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 mod decimal;
@@ -200,8 +201,6 @@ enum 指令 {
     调函数(u32, u32, u32),
     调内置(u32, u32, u32),
     调方法(u32, u32, u32),
-    压空,
-    压布尔(bool),
     常量值(u32),
 }
 
@@ -243,11 +242,39 @@ struct 保存帧 {
     栈: Vec<值>,
 }
 
+// 世界那一侧的形状：由外部注入（hmyr-cli 用 hmyr-caps 的桌面能力实现它）。
+// wasm 侧不注入（None），于是与原来一样只有纯值内置。
+pub trait 世界 {
+    fn 打印(&self, 文: &str, 错: bool);
+    fn 读(&self, 路径: &str) -> Option<Vec<u8>>;
+    fn 写字节(&self, 路径: &str, 字节: &[u8]) -> Option<usize>;
+    fn 确保目录(&self, 路径: &str) -> bool;
+    fn 码页(&self) -> String;
+    fn 在(&self, 路径: &str) -> bool;
+    fn 是目录(&self, 路径: &str) -> bool;
+    fn 列目录(&self, 路径: &str) -> Option<Vec<String>>;
+    fn 按行读(&self, 路径: &str, 起点: i64) -> Option<(String, i64)>;
+    fn 整份按行(&self, 路径: &str) -> Option<Vec<String>>;
+    fn 参数(&self) -> Vec<String>;
+    fn 当目录(&self) -> String;
+    fn 切目录(&self, 路径: &str) -> bool;
+    fn 家目录(&self) -> String;
+    fn 临时目录(&self) -> String;
+    fn 取环境(&self, 名: &str) -> Option<String>;
+    fn 平台(&self) -> &str;
+    fn 现在毫秒(&self) -> f64;
+    fn 睡(&self, 毫秒: u64);
+    fn 终端尺寸(&self) -> (u16, u16);
+    fn 终端读(&self, 最多: usize) -> Option<Vec<u8>>;
+    fn 执行(&self, 命令: &str, 参: &[String]) -> Option<(i32, Vec<u8>, Vec<u8>)>;
+}
+
 struct 机 {
     槽: Vec<值>,
     槽可写: Vec<bool>,
     效果: Vec<String>,
     字面池: Vec<值>,
+    世界: Option<Rc<dyn 世界>>,
     栈: Vec<值>,
     全局: Vec<(Vec<u16>, 值)>,
     堆: 堆,
@@ -1437,7 +1464,7 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
     }
 }
 
-fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], 字面们: &[字面值]) -> (i32, f64) {
+fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], 字面们: &[字面值], 世界: Option<Rc<dyn 世界>>) -> (i32, f64) {
     let 入口 = &函数们[主];
     let mut 堆 = 堆::新();
     let 字面池: Vec<值> = 字面们.iter().map(|c| 构字面(&mut 堆, c)).collect();
@@ -1446,6 +1473,7 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
         槽可写: vec![true; 入口.槽数],
         效果: 入口.效果.clone(),
         字面池,
+        世界,
         栈: Vec::new(),
         全局: Vec::new(),
         堆,
@@ -1521,14 +1549,6 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16], �
                 }
                 let r = !机.真(v);
                 机.栈.push(值::布尔(r));
-                pc += 1;
-            }
-            指令::压空 => {
-                机.栈.push(值::空);
-                pc += 1;
-            }
-            指令::压布尔(b) => {
-                机.栈.push(值::布尔(b));
                 pc += 1;
             }
             指令::常量值(a) => match 机.字面池.get(a as usize).copied() {
@@ -2367,7 +2387,7 @@ pub extern "C" fn run(ptr: *const u32, words: u32, slots: u32, strs: *const u16,
         码起: 0,
         码长: 码.len(),
     }];
-    let (st, v) = 跑程序(&函数们, 0, &码, 串表, &[]);
+    let (st, v) = 跑程序(&函数们, 0, &码, 串表, &[], None);
     if st == 0 && !out.is_null() {
         unsafe {
             *out = v;
@@ -2439,7 +2459,7 @@ pub extern "C" fn run_program(ptr: *const u32, words: u32, strs: *const u16, str
         Ok(x) => x,
         Err(e) => return e,
     };
-    let (st, v) = 跑程序(&函数们, 主, &码, 串表, &[]);
+    let (st, v) = 跑程序(&函数们, 主, &码, 串表, &[], None);
     if st == 0 && !out.is_null() {
         unsafe {
             *out = v;

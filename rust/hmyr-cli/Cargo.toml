@@ -9,3 +9,4 @@ path = "src/main.rs"
 
 [dependencies]
 hmyr-host = { path = "../hmyr-host" }
+hmyr-caps = { path = "../hmyr-caps" }

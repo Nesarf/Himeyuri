@@ -1,30 +1,15 @@
 //! 世界内置（原生那一侧）：print、文件、环境、时间、终端、输入、locale、进程。
 //!
-//! 这些是 hmyr-host 里的「世界」那一半，语义照 src/vm-builtins.mjs。
+//! 世界操作全部走注入的 世界 trait 对象（hmyr-cli 用 hmyr-caps 的桌面能力实现它）；
+//! 纯串与队列那几格（term_clear/escape/color、locale_*、key_*）留在这里。
 //! wasm32 上不编译（lib.rs 里按 cfg 挡掉），于是 wasm 导出保持原样。
-//! 等 hmyr-cli 把 hmyr-caps 的对象递进来之后，这一份可以换成 trait 注入。
 
 #![allow(non_upper_case_globals)]
 use super::*;
-use std::io::{Read, Write};
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 
-static 给定参数: OnceLock<Mutex<Vec<String>>> = OnceLock::new();
 static 当前locale: Mutex<String> = Mutex::new(String::new());
 static 键队列: Mutex<Vec<String>> = Mutex::new(Vec::new());
-
-pub fn 设参数(v: Vec<String>) {
-    let _ = 给定参数.set(Mutex::new(v));
-}
-
-fn 取参数() -> Vec<String> {
-    if let Some(m) = 给定参数.get() {
-        if let Ok(g) = m.lock() {
-            return g.clone();
-        }
-    }
-    std::env::args().collect()
-}
 
 fn 字(机: &mut 机, v: 值) -> String {
     String::from_utf16_lossy(&成串(机, v))
@@ -49,58 +34,25 @@ fn 取串实参(机: &mut 机, 实参: &[值], i: usize) -> String {
     }
 }
 
-fn 家目录() -> String {
-    std::env::var("HOME").ok().or_else(|| std::env::var("USERPROFILE").ok()).unwrap_or_default()
+fn 取世界(机: &机) -> Option<Rc<dyn 世界>> {
+    机.世界.clone()
 }
 
-fn 码页() -> String {
-    if cfg!(target_os = "windows") {
-        let r = std::process::Command::new("cmd").args(["/c", "chcp"]).output();
-        if let Ok(o) = r {
-            let s = String::from_utf8_lossy(&o.stdout).into_owned();
-            let mut 数 = String::new();
-            for c in s.chars() {
-                if c.is_ascii_digit() {
-                    数.push(c);
-                } else if 数.len() >= 3 {
-                    break;
-                } else if !数.is_empty() {
-                    数.clear();
-                }
-            }
-            if 数.len() >= 3 {
-                return 数;
-            }
-        }
-        "unknown".to_string()
-    } else {
-        "utf8".to_string()
-    }
-}
-
-fn 目录号() -> String {
-    std::env::var("HMYR_TMP").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| std::env::temp_dir().to_string_lossy().into_owned())
-}
-
-pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<值, i32>> {
+pub(crate) fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<值, i32>> {
     Some(match 名 {
         "print" | "print_err" => {
+            let w = 取世界(机)?;
             let mut 文 = Vec::new();
             for v in 实参 {
                 文.extend(成串(机, *v));
             }
             let s = String::from_utf16_lossy(&文);
-            if 名 == "print" {
-                let _ = std::io::stdout().write_all(s.as_bytes());
-                let _ = std::io::stdout().flush();
-            } else {
-                let _ = std::io::stderr().write_all(s.as_bytes());
-                let _ = std::io::stderr().flush();
-            }
+            w.打印(&s, 名 == "print_err");
             Ok(值::空)
         }
         "argv" => {
-            let 参 = 取参数();
+            let w = 取世界(机)?;
+            let 参 = w.参数();
             let mut 项 = Vec::with_capacity(参.len());
             for s in 参 {
                 let h = 机.堆.放(堆对象::串(键串(&s)));
@@ -110,65 +62,79 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
             Ok(值::元组(h))
         }
         "cwd" => {
-            let s = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            let w = 取世界(机)?;
+            let s = w.当目录();
             Ok(新串(机, &s))
         }
         "chdir" => {
+            let w = 取世界(机)?;
             let 目标 = 取串实参(机, 实参, 0);
-            if std::env::set_current_dir(&目标).is_err() {
+            if !w.切目录(&目标) {
                 return Some(Err(错_内置));
             }
-            let s = std::env::current_dir().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
+            let s = w.当目录();
             Ok(新串(机, &s))
         }
-        "home_dir" => Ok(新串(机, &家目录())),
+        "home_dir" => {
+            let w = 取世界(机)?;
+            let s = w.家目录();
+            Ok(新串(机, &s))
+        }
         "temp_path" => {
-            let 目录 = 目录号();
-            let _ = std::fs::create_dir_all(&目录);
+            let w = 取世界(机)?;
+            let 目录 = w.取环境("HMYR_TMP").filter(|s| !s.is_empty()).unwrap_or_else(|| w.临时目录());
+            let _ = w.确保目录(&目录);
             let 名s = 取串实参(机, 实参, 0);
             let p = std::path::Path::new(&目录).join(format!("hmyr-{}", 名s));
             Ok(新串(机, &p.to_string_lossy()))
         }
         "repo_path" => {
-            let 根 = std::env::current_dir().unwrap_or_default();
+            let w = 取世界(机)?;
+            let 根 = w.当目录();
             let 相对 = 取串实参(机, 实参, 0);
-            let p = 根.join(相对);
+            let p = std::path::Path::new(&根).join(相对);
             Ok(新串(机, &p.to_string_lossy()))
         }
         "python_path" => {
-            let v = std::env::var("HMYR_PYTHON").ok().unwrap_or_else(|| "python".to_string());
+            let w = 取世界(机)?;
+            let v = w.取环境("HMYR_PYTHON").unwrap_or_else(|| "python".to_string());
             Ok(新串(机, &v))
         }
         "file_exists" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
-            Ok(值::布尔(std::path::Path::new(&p).exists()))
+            Ok(值::布尔(w.在(&p)))
         }
         "is_dir" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
-            Ok(值::布尔(std::path::Path::new(&p).is_dir()))
+            Ok(值::布尔(w.是目录(&p)))
         }
         "read_text" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
-            match std::fs::read(&p) {
-                Ok(b) => {
+            match w.读(&p) {
+                Some(b) => {
                     let s = String::from_utf8_lossy(&b).into_owned();
                     Ok(新串(机, &s))
                 }
-                Err(_) => Err(错_内置),
+                None => Err(错_内置),
             }
         }
         "write_text" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
             let 文 = 取串实参(机, 实参, 1);
-            match std::fs::write(&p, 文.as_bytes()) {
-                Ok(_) => Ok(值::数(文.len() as f64)),
-                Err(_) => Err(错_内置),
+            match w.写字节(&p, 文.as_bytes()) {
+                Some(n) => Ok(值::数(n as f64)),
+                None => Err(错_内置),
             }
         }
         "read_bytes" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
-            match std::fs::read(&p) {
-                Ok(b) => {
+            match w.读(&p) {
+                Some(b) => {
                     let mut 项 = Vec::with_capacity(b.len());
                     for q in b {
                         项.push(值::数(q as f64));
@@ -176,10 +142,11 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
                     let h = 机.堆.放(堆对象::元组(项));
                     Ok(值::元组(h))
                 }
-                Err(_) => Err(错_内置),
+                None => Err(错_内置),
             }
         }
         "write_bytes" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
             let 项 = 聚合项(机, 实参[1]).unwrap_or_default();
             let mut 字节: Vec<u8> = Vec::new();
@@ -201,16 +168,16 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
                     }
                 }
             }
-            match std::fs::write(&p, &字节) {
-                Ok(_) => Ok(值::数(字节.len() as f64)),
-                Err(_) => Err(错_内置),
+            match w.写字节(&p, &字节) {
+                Some(n) => Ok(值::数(n as f64)),
+                None => Err(错_内置),
             }
         }
         "read_dir" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
-            match std::fs::read_dir(&p) {
-                Ok(rd) => {
-                    let mut 名们: Vec<String> = rd.filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
+            match w.列目录(&p) {
+                Some(mut 名们) => {
                     名们.sort();
                     let mut 项 = Vec::with_capacity(名们.len());
                     for s in 名们 {
@@ -220,58 +187,41 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
                     let h = 机.堆.放(堆对象::元组(项));
                     Ok(值::元组(h))
                 }
-                Err(_) => Err(错_内置),
+                None => Err(错_内置),
             }
         }
         "read_line" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
             let 起 = match 实参.get(1) {
                 Some(v) => 取数(*v).map(|x| x.floor() as i64).unwrap_or(0),
                 None => 0,
             };
-            let 全 = match std::fs::read(&p) {
-                Ok(b) => b,
-                Err(_) => return Some(Err(错_内置)),
-            };
-            let 起 = if 起 < 0 { 0usize } else { 起 as usize };
-            let (行, 下) = if 起 >= 全.len() {
-                (String::new(), -1i64)
-            } else {
-                let 末 = 全[起..].iter().position(|&b| b == b'\n').map(|i| 起 + i).unwrap_or(全.len());
-                let mut s = String::from_utf8_lossy(&全[起..末]).into_owned();
-                if s.ends_with('\r') {
-                    s.pop();
+            match w.按行读(&p, 起) {
+                Some((行, 下)) => {
+                    let mut 字们: Vec<(Vec<u16>, 值)> = Vec::new();
+                    字们.push((键串("行"), 新串(机, &行)));
+                    字们.push((键串("下一起点"), 值::数(下 as f64)));
+                    Ok(新记录(机, 字们))
                 }
-                let 下 = if 末 >= 全.len() { -1 } else { (末 + 1) as i64 };
-                (s, 下)
-            };
-            let mut 字们: Vec<(Vec<u16>, 值)> = Vec::new();
-            字们.push((键串("行"), 新串(机, &行)));
-            字们.push((键串("下一起点"), 值::数(下 as f64)));
-            Ok(新记录(机, 字们))
+                None => Err(错_内置),
+            }
         }
         "read_lines" => {
+            let w = 取世界(机)?;
             let p = 取串实参(机, 实参, 0);
-             let 文 = match std::fs::read(&p) {
-                Ok(b) => String::from_utf8_lossy(&b).into_owned(),
-                Err(_) => return Some(Err(错_内置)),
-            };
-            let mut 行批: Vec<String> = if 文.is_empty() {
-                Vec::new()
-            } else {
-                let mut v: Vec<String> = 文.split('\n').map(|s| s.strip_suffix('\r').unwrap_or(s).to_string()).collect();
-                if v.last().map(|s| s.is_empty()).unwrap_or(false) {
-                    v.pop();
+            match w.整份按行(&p) {
+                Some(行批) => {
+                    let mut 项 = Vec::with_capacity(行批.len());
+                    for s in 行批 {
+                        let h = 机.堆.放(堆对象::串(键串(&s)));
+                        项.push(值::串(h));
+                    }
+                    let h = 机.堆.放(堆对象::元组(项));
+                    Ok(值::元组(h))
                 }
-                v
-            };
-            let mut 项 = Vec::with_capacity(行批.len());
-            for s in 行批.drain(..) {
-                let h = 机.堆.放(堆对象::串(键串(&s)));
-                项.push(值::串(h));
+                None => Err(错_内置),
             }
-            let h = 机.堆.放(堆对象::元组(项));
-            Ok(值::元组(h))
         }
         "locale_current" => {
             let s = 当前locale.lock().map(|g| g.clone()).unwrap_or_default();
@@ -288,27 +238,31 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
             Ok(新串(机, &名s))
         }
         "locale_env" => Ok(新串(机, "")),
-        "console_codepage" => Ok(新串(机, &码页())),
+        "console_codepage" => {
+            let w = 取世界(机)?;
+            let s = w.码页();
+            Ok(新串(机, &s))
+        }
         "now_ms" => {
-            let t = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs_f64() * 1000.0)
-                .unwrap_or(0.0);
-            Ok(值::数(t))
+            let w = 取世界(机)?;
+            Ok(值::数(w.现在毫秒()))
         }
         "sleep_ms" => {
+            let w = 取世界(机)?;
             let n = match 实参.get(0) {
                 Some(v) => 取数(*v).map(|x| x.floor() as i64).unwrap_or(0),
                 None => 0,
             };
             let ms = if n < 0 { 0 } else { n as u64 };
             if ms > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(ms));
+                w.睡(ms);
             }
             Ok(值::数(ms as f64))
         }
         "term_size" => {
-            let h = 机.堆.放(堆对象::元组(vec![值::数(24.0), 值::数(80.0)]));
+            let w = 取世界(机)?;
+            let (行, 列) = w.终端尺寸();
+            let h = 机.堆.放(堆对象::元组(vec![值::数(行 as f64), 值::数(列 as f64)]));
             Ok(值::元组(h))
         }
         "term_clear" => Ok(新串(机, "\u{1b}[2J")),
@@ -375,19 +329,16 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
         }
         "key_start" => Ok(值::布尔(false)),
         "read_stdin_bytes" => {
+            let w = 取世界(机)?;
             let n = 实参.get(0).and_then(|v| 取数(*v)).map(|x| x.floor() as i64).unwrap_or(0);
             let 要 = if n < 0 { 0 } else { n as usize };
             let mut 字节: Vec<u8> = Vec::new();
-            let mut stdin = std::io::stdin();
-            let mut 缓 = [0u8; 256];
             while 字节.len() < 要 {
                 let 余 = 要 - 字节.len();
-                let 读 = match stdin.read(&mut 缓[..余.min(256)]) {
-                    Ok(0) => break,
-                    Ok(n) => n,
-                    Err(_) => break,
-                };
-                字节.extend_from_slice(&缓[..读]);
+                match w.终端读(余) {
+                    Some(b) if !b.is_empty() => 字节.extend(b),
+                    _ => break,
+                }
             }
             let 结束 = 字节.len() < 要;
             let mut 项 = Vec::with_capacity(字节.len());
@@ -401,23 +352,18 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
             Ok(新记录(机, 字们))
         }
         "read_stdin_line" => {
+            let w = 取世界(机)?;
             let mut 字节: Vec<u8> = Vec::new();
             let mut 结束 = false;
-            let mut stdin = std::io::stdin();
             loop {
-                let mut 一 = [0u8; 1];
-                match stdin.read(&mut 一) {
-                    Ok(0) => {
-                        结束 = true;
-                        break;
-                    }
-                    Ok(_) => {
-                        if 一[0] == b'\n' {
+                match w.终端读(1) {
+                    Some(b) if !b.is_empty() => {
+                        if b[0] == b'\n' {
                             break;
                         }
-                        字节.push(一[0]);
+                        字节.push(b[0]);
                     }
-                    Err(_) => {
+                    _ => {
                         结束 = true;
                         break;
                     }
@@ -440,6 +386,7 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
         "thr_join" | "thr_cancel" => Err(错_内置),
         "thr_count" => Ok(值::数(0.0)),
         "run_program" => {
+            let w = 取世界(机)?;
             let 命令 = 取串实参(机, 实参, 0);
             if 命令.is_empty() {
                 return Some(Err(错_内置));
@@ -448,15 +395,15 @@ pub fn 世界内置(机: &mut 机, 名: &str, 实参: &[值]) -> Option<Result<�
                 Some(v) => 聚合项(机, *v).unwrap_or_default().iter().map(|x| 字(机, *x)).collect(),
                 None => Vec::new(),
             };
-            let 出 = std::process::Command::new(&命令).args(&参们).output();
+            let 出 = w.执行(&命令, &参们);
             let (码, out, err, 结错) = match 出 {
-                Ok(o) => (
-                    o.status.code().unwrap_or(-1) as f64,
-                    String::from_utf8_lossy(&o.stdout).into_owned(),
-                    String::from_utf8_lossy(&o.stderr).into_owned(),
+                Some((码, out, err)) => (
+                    码 as f64,
+                    String::from_utf8_lossy(&out).into_owned(),
+                    String::from_utf8_lossy(&err).into_owned(),
                     值::空,
                 ),
-                Err(e) => (-1.0, String::new(), String::new(), 新串(机, &format!("{}", e))),
+                None => (-1.0, String::new(), String::new(), 新串(机, "spawn failed")),
             };
             let 去尾 = |s: &str| -> String { s.trim_end_matches(|c: char| c == ' ' || c == '\t' || c == '\r' || c == '\n').to_string() };
             let mut 字们: Vec<(Vec<u16>, 值)> = Vec::new();

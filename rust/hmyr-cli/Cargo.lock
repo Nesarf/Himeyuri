@@ -3,9 +3,17 @@
 version = 4
 
 [[package]]
+name = "hmyr-caps"
+version = "0.1.0"
+dependencies = [
+ "hmyr-host",
+]
+
+[[package]]
 name = "hmyr-cli"
 version = "0.1.0"
 dependencies = [
+ "hmyr-caps",
  "hmyr-host",
 ]
 

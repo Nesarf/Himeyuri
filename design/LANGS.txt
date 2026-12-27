@@ -56,7 +56,7 @@
       baselib/       2             104     基础库（形状见 design/BASELIB.txt；
                                             baselib.h 那三十九行接口按 .h 不计的先例不算）
 
-    Rust（.rs）     11 个文件     13,160 行    批 1 迁走的三件（rust/bits/、rust/units/、
+    Rust（.rs）     11 个文件     13,242 行    批 1 迁走的三件（rust/bits/、rust/units/、
                                                rust/owned-state/），加宿主运行时（rust/hmyr-host/：
                                                值、堆、数字成文与解析、指令 0..34、循环、
                                                调用帧与尾调用、内置，成串与字符串拼接、
@@ -70,7 +70,8 @@
                                                hmyrb.rs 读 .hmyrb 字节码与启动器 rust/hmyr-cli
                                                （判据在 test/hmyr-cli.test.mjs）、world.rs 世界内置
                                                让自举层在 Rust 宿主上跑通（bytecode.test.mjs 第五列）、
-                                               效果检查（错码 15）与 thr_* 最小实现
+                                               效果检查（错码 15）与 thr_* 最小实现；世界内置经
+                                               世界 trait 由 hmyr-cli 注入 hmyr-caps 的桌面能力
 
     Python         4 个文件        747 行     deps/ 的窗口探测与图像
 
