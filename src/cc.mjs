@@ -34,6 +34,37 @@ export const 平台参数 = () =>
 //
 // 所以这一版复制之后补一份 .exe，与 gcc 的行为对齐。共享的只有一个只读路径、
 // 一个写者（check-all 在起任何套件之前编好），没有并发写缓存那回事。
+// 编译目录里的 Windows 图标资源：C 机器的可执行文件在任务管理器里也长成那朵山丹。
+// 只认 windres（GNU 工具链）；没有它就不带图标，图标不是运行依赖 —— 与 rust/hmyr-cli/build.rs 同一个决定。
+// 资源对象与 .rc 是这一次编译的临时文件，链接完就删；链接失败时也删，别把半成品留在输出目录。
+const 图标资源 = (出) => {
+  if (process.platform !== "win32") return { 参数: [], 清理() {} };
+  const 根 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+  const ico = path.join(根, "assets", "himeyuri.ico");
+  if (!fs.existsSync(ico)) return { 参数: [], 清理() {} };
+  const 探 = spawnSync("windres", ["--version"], { encoding: "utf8" });
+  if (探.error || 探.status !== 0) return { 参数: [], 清理() {} };
+  const 对象 = `${出}.himeyuri.o`;
+  const 述 = `${出}.himeyuri.rc`;
+  try {
+    fs.mkdirSync(path.dirname(出), { recursive: true });
+    fs.writeFileSync(述, `1 ICON "${ico.replace(/\\/g, "/")}"\n`);
+  } catch {
+    return { 参数: [], 清理() {} };
+  }
+  const 清理 = () => {
+    for (const 件 of [述, 对象]) {
+      try { fs.rmSync(件, { force: true }); } catch { /* 清不掉也没关系，临时输出目录里的事 */ }
+    }
+  };
+  const 成 = spawnSync("windres", ["--input", 述, "--output", 对象, "--output-format", "coff"], { encoding: "utf8" });
+  if (成.error || 成.status !== 0) {
+    清理();
+    return { 参数: [], 清理() {} };
+  }
+  return { 参数: [对象], 清理 };
+};
+
 export const 编C机器 = (出, 额外旗标 = []) => {
   const 共用 = process.env.HMYR_EXE;
   if (共用 && fs.existsSync(共用)) {
@@ -55,7 +86,10 @@ export const 编C机器 = (出, 额外旗标 = []) => {
   // 否则每次比较都要反向替换五十七处。与 HMYR_EXE 同一个形状：只认一个环境变量，
   // 缺省值就是今天的样子。
   const 档 = process.env.HMYR_CC === "-O2" ? "-O2" : "-O3";
-  return spawnSync("gcc",
-    ["-std=c11", 档, "-Wall", ...平台参数(), ...额外旗标, "-lm", "-o", 出, 源路],
+  const 资源 = 图标资源(出);
+  const 果 = spawnSync("gcc",
+    ["-std=c11", 档, "-Wall", ...平台参数(), ...额外旗标, "-lm", "-o", 出, 源路, ...资源.参数],
     { encoding: "utf8" });
+  资源.清理();
+  return 果;
 };
