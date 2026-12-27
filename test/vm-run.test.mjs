@@ -106,6 +106,7 @@ if (!有编译器) {
       ["内三", "八、调内置：str 与 chr", "函数 main() -> Int {\n  定 s = str(42)\n  定 t = \"\" + chr(65)\n  若 s == \"42\" {\n    若 t == \"A\" {\n      返回 5\n    }\n  }\n  返回 0\n}\n"],
       // 递归一百层：深度上限以内照常算，两边同答案。
       ["深一", "七、浅递归：一百层", "函数 深(n: Int) -> Int {\n  若 n <= 0 {\n    返回 0\n  }\n  返回 深(n - 1) + 1\n}\n\n函数 main() -> Int {\n  返回 深(100)\n}\n"],
+      ["效一", "九、效果：声明涵盖被调者", "函数 要档() -> Int 效果串(file) {\n  返回 7\n}\n\n函数 main() -> Int 效果串(file) {\n  返回 要档()\n}\n"],
     ];
 
     console.log("二、三组程序：两边跑出同一个值");
@@ -188,6 +189,44 @@ if (!有编译器) {
         const 那 = vm.调用("main", []);
         ok("src/vm.mjs 也拒绝同一份深递归", !那.ok && String(那.话).includes("call depth exceeded"), JSON.stringify(那.话 || 那));
       }
+    }
+
+    console.log("六、效果：声明涵盖不了被调者要说出来");
+    {
+      const 跑源 = (名, 源) => {
+        const 源路 = path.join(临, 名 + ".hmoca");
+        fs.writeFileSync(源路, 源, "utf8");
+        const u = loadUnit(源路);
+        if (!u.ok) return { 出: "加载器读不动", 那: null };
+        const 码 = 写程序(合并程序(
+          u.order.map((f) => 编译模块(u.modules.get(f))),
+          编译模块(u.modules.get(u.order[u.order.length - 1])),
+        ));
+        const 码路 = path.join(临, 名 + ".hmoks");
+        fs.writeFileSync(码路, 码);
+        const r = spawnSync(exe, [器路, 码路], {
+          encoding: "utf8", timeout: 600000,
+          env: { ...process.env, HMYR_STEPS: "2000000000", HMYR_GC: "1", HMYR_MEM_LIMIT: "0" },
+        });
+        const vm = 跑字节码(u, { capabilities: 本机能力() });
+        const 那 = vm.调用("main", []);
+        return { 出: String(r.stdout || ""), 那 };
+      };
+
+      const 缺函数 = 跑源("效缺",
+        "函数 要档() -> Int 效果串(file) {\n  返回 7\n}\n\n函数 main() -> Int {\n  返回 要档()\n}\n");
+      ok("调一个要 file 的函数而没声明 file：自举 VM 说出来",
+        缺函数.出.includes("用了效果 'file'"),
+        缺函数.出.slice(0, 160));
+      ok("同一份程序 src/vm.mjs 也拒绝",
+        缺函数.那 && !缺函数.那.ok && String(缺函数.那.话).includes("which the caller did not declare"),
+        JSON.stringify(缺函数.那 && 缺函数.那.话));
+
+      const 缺内置 = 跑源("效缺内置",
+        "函数 main() -> Int {\n  返回 len(read_text(\"no-such-file-xyz.txt\"))\n}\n");
+      ok("调一个要 file 的内置而没声明 file：自举 VM 在调宿主之前就拒绝",
+        缺内置.出.includes("内置 'read_text' 用了效果 'file'"),
+        缺内置.出.slice(0, 160));
     }
 
     console.log("三、跑不通的时候要说清是哪一种不通");
