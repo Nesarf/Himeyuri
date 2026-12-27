@@ -197,6 +197,46 @@ const Hmyr能力类 *hmyr_类表项(size_t i);
  * 区别正是那一栏 在 的意思 —— 空能力的七格都有函数，只是那些函数一调就拒。 */
 size_t hmyr_文件成员表(const Hmyr文件能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
+/* --- 环境组：只读，不需要效果 -----------------------------------------------
+ *
+ * 与 capabilities.mjs 的 env 组一一对应：home、temp、get、platform。为什么第二个
+ * 落地的是这一组而不是 process：它与 file 组同形 —— 读世界，不写世界，没有效果，
+ * 于是一份实现可以照 file 组的形状长出来，而不必先把效果系统拉过来。process
+ * 组需要效果（run_program 与 chdir 会改变世界），那是下一块砖的事。
+ *
+ * 返回的字符串归能力和环境所有，调用方不释放 —— 与 file 组那三条「释放」不同，
+ * 那三条存在是因为那一组交回的是 malloc 出来的字节。这一组交回的是环境块里的
+ * 指针与静态串，生命周期到进程结束，复制出去反而多一处要管的错误。 */
+
+/* 成员名与 JS 侧一致：'env.home'、'env.temp'、'env.get'、'env.platform'。
+ * 它们对应 JS 的 类表 里两条：env.locations（home + temp）与 env.variables（get）。
+ * platform 不在任何类里 —— 与 JS 那一侧同一个情形，别在 C 侧顺手给它编一个类。 */
+typedef struct {
+  const char *const *声明;
+  int 声明数;
+
+  /* 家目录：os.homedir() 的口径。Windows 上是 USERPROFILE，Unix 上是 HOME。 */
+  const char *(*家)(void);
+
+  /* 临时目录：os.tmpdir() 的口径。Windows 上先 TEMP 再 TMP，Unix 上先 TMPDIR 再 /tmp。 */
+  const char *(*临时)(void);
+
+  /* 环境变量：交回 NULL 表示没有这一项。JS 那侧是 undefined，同一条语义。 */
+  const char *(*取)(const char *名);
+
+  /* 平台：process.platform 的口径（"win32" / "linux" / "darwin"）。 */
+  const char *(*平台)(void);
+} Hmyr环境能力;
+
+const Hmyr环境能力 *hmyr_默认环境能力(void);
+
+/* 一份什么都不做的环境能力：每一格都真函数，一调就拒（家与临时交回 NULL，取交回
+ * NULL，平台交回 ""）。空能力不该假装自己会什么 —— 报告只读声明，不猜。 */
+const Hmyr环境能力 *hmyr_空环境能力(void);
+
+/* 环境组的四格成员：与 hmyr_文件成员表 同一个做法，知识的归属也在报告那一侧。 */
+size_t hmyr_环境成员表(const Hmyr环境能力 *能力, Hmyr能力成员 *出, size_t 容量);
+
 #ifdef __cplusplus
 }
 #endif
