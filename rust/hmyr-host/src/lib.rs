@@ -21,6 +21,7 @@ enum 堆对象 {
     串(Vec<u16>),
     元组(Vec<值>),
     记录(Vec<(Vec<u16>, 值)>),
+    索引(Vec<(Vec<u16>, 值)>),
 }
 
 #[derive(Clone, Copy)]
@@ -31,6 +32,7 @@ enum 值 {
     串(句柄),
     元组(句柄),
     记录(句柄),
+    索引(句柄),
 }
 
 fn 大小(o: &堆对象) -> usize {
@@ -38,6 +40,7 @@ fn 大小(o: &堆对象) -> usize {
         堆对象::串(s) => s.len() * 2 + 16,
         堆对象::元组(t) => t.len() * 16 + 16,
         堆对象::记录(r) => r.iter().map(|(k, _)| k.len() * 2 + 32).sum::<usize>() + 16,
+        堆对象::索引(r) => r.iter().map(|(k, _)| k.len() * 2 + 32).sum::<usize>() + 16,
     }
 }
 
@@ -71,7 +74,7 @@ impl 堆 {
         let mut 栈: Vec<u32> = Vec::new();
         for v in 根 {
             match v {
-                值::串(h) | 值::元组(h) | 值::记录(h) => 栈.push(h.0),
+                值::串(h) | 值::元组(h) | 值::记录(h) | 值::索引(h) => 栈.push(h.0),
                 _ => {}
             }
         }
@@ -86,7 +89,7 @@ impl 堆 {
                     堆对象::元组(项) => {
                         for v in 项 {
                             match v {
-                                值::串(x) | 值::元组(x) | 值::记录(x) => 栈.push(x.0),
+                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) => 栈.push(x.0),
                                 _ => {}
                             }
                         }
@@ -94,7 +97,15 @@ impl 堆 {
                     堆对象::记录(字) => {
                         for (_, v) in 字 {
                             match v {
-                                值::串(x) | 值::元组(x) | 值::记录(x) => 栈.push(x.0),
+                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) => 栈.push(x.0),
+                                _ => {}
+                            }
+                        }
+                    }
+                    堆对象::索引(项) => {
+                        for (_, v) in 项 {
+                            match v {
+                                值::串(x) | 值::元组(x) | 值::记录(x) | 值::索引(x) => 栈.push(x.0),
                                 _ => {}
                             }
                         }
@@ -153,6 +164,7 @@ enum 指令 {
     记录(u32, u32),
     调函数(u32, u32, u32),
     调内置(u32, u32, u32),
+    调方法(u32, u32, u32),
 }
 
 const 错_除零: i32 = 1;
@@ -243,7 +255,7 @@ impl 机 {
                 Some(Some(堆对象::串(s))) => !s.is_empty(),
                 _ => false,
             },
-            值::元组(_) | 值::记录(_) => true,
+            值::元组(_) | 值::记录(_) | 值::索引(_) => true,
         }
     }
 
@@ -321,7 +333,7 @@ fn 成串(机: &机, v: 值) -> Vec<u16> {
         }
         值::数(n) => 数成文(n),
         值::布尔(b) => if b { "true".encode_utf16().collect() } else { "false".encode_utf16().collect() },
-        值::记录(_) => "[object Object]".encode_utf16().collect(),
+        值::记录(_) | 值::索引(_) => "[object Object]".encode_utf16().collect(),
     }
 }
 
@@ -331,7 +343,7 @@ fn 类型组(v: 值) -> u8 {
     match v {
         值::数(_) => 0,
         值::布尔(_) => 1,
-        值::串(_) | 值::空 | 值::元组(_) | 值::记录(_) => 2,
+        值::串(_) | 值::空 | 值::元组(_) | 值::记录(_) | 值::索引(_) => 2,
     }
 }
 
@@ -352,11 +364,263 @@ fn 相等(机: &机, a: 值, b: 值) -> bool {
             (值::空, 值::空) => true,
             (值::元组(ha), 值::元组(hb)) => ha.0 == hb.0,
             (值::记录(ha), 值::记录(hb)) => ha.0 == hb.0,
+            (值::索引(ha), 值::索引(hb)) => ha.0 == hb.0,
             _ => false,
         }
     } else {
         成串(机, a) == 成串(机, b)
     }
+}
+
+fn 键串(s: &str) -> Vec<u16> {
+    s.encode_utf16().collect()
+}
+
+fn 索引读(机: &机, h: 句柄, 键: &[u16]) -> Option<值> {
+    if let Some(Some(堆对象::索引(项))) = 机.堆.槽.get(h.0 as usize) {
+        for (k, v) in 项 {
+            if k.as_slice() == 键 {
+                return Some(*v);
+            }
+        }
+    }
+    None
+}
+
+fn 索引写(机: &mut 机, h: 句柄, 键: &[u16], v: 值) -> bool {
+    if let Some(Some(堆对象::索引(项))) = 机.堆.槽.get_mut(h.0 as usize) {
+        for (k, vv) in 项.iter_mut() {
+            if k.as_slice() == 键 {
+                *vv = v;
+                return true;
+            }
+        }
+        项.push((键.to_vec(), v));
+        return true;
+    }
+    false
+}
+
+fn 索引数字(机: &机, h: 句柄, 键: &str) -> f64 {
+    match 索引读(机, h, &键串(键)) {
+        Some(值::数(n)) => n,
+        _ => 0.0,
+    }
+}
+
+fn 索引字串(机: &机, h: 句柄, 键: &str) -> Option<String> {
+    match 索引读(机, h, &键串(键)) {
+        Some(值::串(sh)) => 取串(机, 值::串(sh)).map(|v| String::from_utf16_lossy(&v)),
+        _ => None,
+    }
+}
+
+fn 索引是(机: &机, h: 句柄, 键: &str, 期望: &str) -> bool {
+    matches!(索引字串(机, h, 键), Some(s) if s == 期望)
+}
+
+fn 元组项(机: &机, h: 句柄) -> Vec<值> {
+    match 机.堆.槽.get(h.0 as usize) {
+        Some(Some(堆对象::元组(t))) => t.clone(),
+        _ => Vec::new(),
+    }
+}
+
+fn 记录有(机: &机, h: 句柄, 名: &[u16]) -> Option<值> {
+    if let Some(Some(堆对象::记录(字))) = 机.堆.槽.get(h.0 as usize) {
+        for (k, v) in 字 {
+            if k.as_slice() == 名 {
+                return Some(*v);
+            }
+        }
+    }
+    None
+}
+
+fn 记录键表(机: &机, h: 句柄) -> Vec<Vec<u16>> {
+    match 机.堆.槽.get(h.0 as usize) {
+        Some(Some(堆对象::记录(字))) => 字.iter().map(|(k, _)| k.clone()).collect(),
+        _ => Vec::new(),
+    }
+}
+
+// 记录字段名的一层校验：首字符是字母或下划线，其余是字母、记号、ASCII 数字或下划线。
+// 与 vm-builtins 的 /^[\p{L}_][\p{L}\p{N}\p{M}_]*$/u 对齐（\p{N} 这里只认 ASCII 数字）。
+fn 字段名合法(s: &[u16]) -> bool {
+    let cps = unicode::码点们(s);
+    if cps.is_empty() {
+        return false;
+    }
+    let 首 = cps[0];
+    if !(首 == '_' as u32 || unicode::是字母码点(首)) {
+        return false;
+    }
+    for &c in &cps[1..] {
+        if !(c == '_' as u32
+            || unicode::是字母码点(c)
+            || unicode::是记号码点(c)
+            || (c >= '0' as u32 && c <= '9' as u32))
+        {
+            return false;
+        }
+    }
+    true
+}
+
+fn 调区方法(机: &mut 机, 主: 值, 名: &[u16], 参: &[值]) -> Result<值, i32> {
+    let h = match 主 {
+        值::索引(h) => h,
+        _ => return Err(错_类型),
+    };
+    let 名文 = String::from_utf16_lossy(名);
+    let kind = 索引字串(机, h, "kind").unwrap_or_default();
+    let 种 = 索引字串(机, h, "种").unwrap_or_default();
+
+    if kind == "block" {
+        let 容量 = 索引数字(机, h, "size");
+        let 格 = match 索引读(机, h, &键串("格")) {
+            Some(值::索引(gh)) => gh,
+            _ => return Err(错_类型),
+        };
+        let 位 = match 参.first() {
+            Some(值::数(n)) => *n,
+            _ => return Err(错_类型),
+        };
+        if 位 < 0.0 || 位 >= 容量 {
+            return Err(错_内置);
+        }
+        let 位键 = 键串(&(位 as i64).to_string());
+        if 名文 == "存" {
+            if 参.len() != 2 {
+                return Err(错_参数);
+            }
+            if !索引写(机, 格, &位键, 参[1]) {
+                return Err(错_类型);
+            }
+            return Ok(主);
+        }
+        if 名文 == "取" {
+            if 参.len() != 1 {
+                return Err(错_参数);
+            }
+            return Ok(索引读(机, 格, &位键).unwrap_or(值::空));
+        }
+        return Err(错_内置);
+    }
+
+    if kind == "owner" {
+        let 关 = 索引数字(机, h, "关");
+        let 装 = 索引数字(机, h, "装");
+        if 名文 == "放" {
+            if 参.len() != 1 {
+                return Err(错_参数);
+            }
+            if 关 != 0.0 || 装 != 0.0 {
+                return Err(错_内置);
+            }
+            索引写(机, h, &键串("装"), 值::数(1.0));
+            索引写(机, h, &键串("值"), 参[0]);
+            return Ok(主);
+        }
+        if 名文 == "取" {
+            if !参.is_empty() {
+                return Err(错_参数);
+            }
+            if 关 != 0.0 || 装 != 1.0 {
+                return Err(错_内置);
+            }
+            let v = 索引读(机, h, &键串("值")).unwrap_or(值::空);
+            索引写(机, h, &键串("装"), 值::数(0.0));
+            索引写(机, h, &键串("值"), 值::空);
+            return Ok(v);
+        }
+        if 名文 == "有" {
+            return Ok(值::数(装));
+        }
+        if 名文 == "关" {
+            索引写(机, h, &键串("装"), 值::数(0.0));
+            索引写(机, h, &键串("值"), 值::空);
+            索引写(机, h, &键串("关"), 值::数(1.0));
+            return Ok(值::空);
+        }
+        return Err(错_内置);
+    }
+
+    if 种 == "区" {
+        let 关 = 索引数字(机, h, "关");
+        if 名文 == "alloc" {
+            if 参.len() != 1 {
+                return Err(错_参数);
+            }
+            if 关 != 0.0 {
+                return Err(错_内置);
+            }
+            let 号 = 索引数字(机, h, "下一个");
+            let mut 块: Vec<(Vec<u16>, 值)> = Vec::new();
+            块.push((键串("种"), 值::串(机.堆.放(堆对象::串(键串("块"))))));
+            块.push((键串("kind"), 值::串(机.堆.放(堆对象::串(键串("block"))))));
+            块.push((键串("zone"), 值::串(机.堆.放(堆对象::串(键串("arena"))))));
+            块.push((键串("size"), 参[0]));
+            块.push((键串("live"), 值::数(1.0)));
+            块.push((键串("号"), 值::数(号)));
+            块.push((键串("格"), 值::索引(机.堆.放(堆对象::索引(Vec::new())))));
+            let 块h = 机.堆.放(堆对象::索引(块));
+            let 键 = 键串(&format!("块{}", 号 as i64));
+            索引写(机, h, &键, 值::索引(块h));
+            索引写(机, h, &键串("下一个"), 值::数(号 + 1.0));
+            索引写(机, h, &键串("活"), 值::数(索引数字(机, h, "活") + 1.0));
+            return Ok(值::索引(块h));
+        }
+        if 名文 == "held" {
+            return Ok(值::数(索引数字(机, h, "活")));
+        }
+        if 名文 == "close" {
+            let 下一个 = 索引数字(机, h, "下一个") as i64;
+            for i in 1..下一个 {
+                let 键 = 键串(&format!("块{}", i));
+                if let Some(值::索引(块h)) = 索引读(机, h, &键) {
+                    if 索引是(机, 块h, "zone", "arena") {
+                        索引写(机, 块h, &键串("live"), 值::数(0.0));
+                    }
+                }
+            }
+            索引写(机, h, &键串("关"), 值::数(1.0));
+            索引写(机, h, &键串("活"), 值::数(0.0));
+            return Ok(值::数(0.0));
+        }
+        if 名文 == "freeze" || 名文 == "adopt" {
+            if 参.len() != 1 {
+                return Err(错_参数);
+            }
+            if 关 != 0.0 {
+                return Err(错_内置);
+            }
+            let 块h = match 参[0] {
+                值::索引(bh) => bh,
+                _ => return Err(错_内置),
+            };
+            if 名文 == "freeze" {
+                if !索引是(机, 块h, "zone", "arena") {
+                    return Err(错_内置);
+                }
+                let 新域 = 值::串(机.堆.放(堆对象::串(键串("managed"))));
+                索引写(机, 块h, &键串("zone"), 新域);
+            } else {
+                if !索引是(机, 块h, "zone", "managed") {
+                    return Err(错_内置);
+                }
+                let 新域 = 值::串(机.堆.放(堆对象::串(键串("arena"))));
+                索引写(机, 块h, &键串("zone"), 新域);
+            }
+            索引写(机, 块h, &键串("live"), 值::数(1.0));
+            let 活 = 索引数字(机, h, "活");
+            索引写(机, h, &键串("活"), 值::数(if 名文 == "freeze" { 活 - 1.0 } else { 活 + 1.0 }));
+            return Ok(值::索引(块h));
+        }
+        return Err(错_内置);
+    }
+
+    Err(错_内置)
 }
 
 fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> {
@@ -428,6 +692,178 @@ fn 内置调用(机: &mut 机, 名: &[u16], 实参: &[值]) -> Result<值, i32> 
                 cps.iter().any(|&c| unicode::是记号码点(c))
             };
             Ok(值::布尔(r))
+        }
+        "index_new" => {
+            let h = 机.堆.放(堆对象::索引(Vec::new()));
+            Ok(值::索引(h))
+        }
+        "index_set" => {
+            if 实参.len() != 3 {
+                return Err(错_参数);
+            }
+            let h = match 实参[0] {
+                值::索引(h) => h,
+                _ => return Err(错_类型),
+            };
+            let k = 成串(机, 实参[1]);
+            if !索引写(机, h, &k, 实参[2]) {
+                return Err(错_类型);
+            }
+            Ok(值::索引(h))
+        }
+        "index_get" => {
+            if 实参.len() != 2 {
+                return Err(错_参数);
+            }
+            let h = match 实参[0] {
+                值::索引(h) => h,
+                _ => return Err(错_内置),
+            };
+            let k = 成串(机, 实参[1]);
+            索引读(机, h, &k).ok_or(错_内置)
+        }
+        "index_has" => {
+            if 实参.len() != 2 {
+                return Err(错_参数);
+            }
+            match 实参[0] {
+                值::索引(h) => {
+                    let k = 成串(机, 实参[1]);
+                    Ok(值::布尔(索引读(机, h, &k).is_some()))
+                }
+                _ => Ok(值::布尔(false)),
+            }
+        }
+        "index_len" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            match 实参[0] {
+                值::索引(h) => {
+                    let n = match 机.堆.槽.get(h.0 as usize) {
+                        Some(Some(堆对象::索引(项))) => 项.len(),
+                        _ => 0,
+                    };
+                    Ok(值::数(n as f64))
+                }
+                _ => Err(错_内置),
+            }
+        }
+        "index_keys" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let h = match 实参[0] {
+                值::索引(h) => h,
+                _ => return Err(错_内置),
+            };
+            let 键们: Vec<Vec<u16>> = match 机.堆.槽.get(h.0 as usize) {
+                Some(Some(堆对象::索引(项))) => 项.iter().map(|(k, _)| k.clone()).collect(),
+                _ => Vec::new(),
+            };
+            let mut 项 = Vec::with_capacity(键们.len());
+            for k in 键们 {
+                let hh = 机.堆.放(堆对象::串(k));
+                项.push(值::串(hh));
+            }
+            let hh = 机.堆.放(堆对象::元组(项));
+            Ok(值::元组(hh))
+        }
+        "record_new" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let th = match 实参[0] {
+                值::元组(h) => h,
+                _ => return Err(错_内置),
+            };
+            let 对们 = 元组项(机, th);
+            let mut 字: Vec<(Vec<u16>, 值)> = Vec::new();
+            for p in 对们 {
+                let ph = match p {
+                    值::元组(h) => h,
+                    _ => return Err(错_内置),
+                };
+                let 项 = 元组项(机, ph);
+                if 项.len() != 2 {
+                    return Err(错_内置);
+                }
+                let k = 成串(机, 项[0]);
+                if !字段名合法(&k) {
+                    return Err(错_内置);
+                }
+                let mut 找到 = false;
+                for (kk, vv) in 字.iter_mut() {
+                    if *kk == k {
+                        *vv = 项[1];
+                        找到 = true;
+                        break;
+                    }
+                }
+                if !找到 {
+                    字.push((k, 项[1]));
+                }
+            }
+            let h = 机.堆.放(堆对象::记录(字));
+            Ok(值::记录(h))
+        }
+        "field_get" => {
+            if 实参.len() != 2 {
+                return Err(错_参数);
+            }
+            let h = match 实参[0] {
+                值::记录(h) => h,
+                _ => return Err(错_内置),
+            };
+            let 名 = 成串(机, 实参[1]);
+            记录有(机, h, &名).ok_or(错_内置)
+        }
+        "field_has" => {
+            if 实参.len() != 2 {
+                return Err(错_参数);
+            }
+            match 实参[0] {
+                值::记录(h) => {
+                    let 名 = 成串(机, 实参[1]);
+                    Ok(值::布尔(记录有(机, h, &名).is_some()))
+                }
+                _ => Ok(值::布尔(false)),
+            }
+        }
+        "field_names" => {
+            if 实参.len() != 1 {
+                return Err(错_参数);
+            }
+            let h = match 实参[0] {
+                值::记录(h) => h,
+                _ => return Err(错_内置),
+            };
+            let 键们 = 记录键表(机, h);
+            let mut 项 = Vec::with_capacity(键们.len());
+            for k in 键们 {
+                let hh = 机.堆.放(堆对象::串(k));
+                项.push(值::串(hh));
+            }
+            let hh = 机.堆.放(堆对象::元组(项));
+            Ok(值::元组(hh))
+        }
+        "arena" => {
+            let mut 项: Vec<(Vec<u16>, 值)> = Vec::new();
+            项.push((键串("种"), 值::串(机.堆.放(堆对象::串(键串("区"))))));
+            项.push((键串("关"), 值::数(0.0)));
+            项.push((键串("下一个"), 值::数(1.0)));
+            项.push((键串("活"), 值::数(0.0)));
+            let h = 机.堆.放(堆对象::索引(项));
+            Ok(值::索引(h))
+        }
+        "owned" => {
+            let mut 项: Vec<(Vec<u16>, 值)> = Vec::new();
+            项.push((键串("kind"), 值::串(机.堆.放(堆对象::串(键串("owner"))))));
+            项.push((键串("装"), 值::数(0.0)));
+            项.push((键串("值"), 值::空));
+            项.push((键串("关"), 值::数(0.0)));
+            let h = 机.堆.放(堆对象::索引(项));
+            Ok(值::索引(h))
         }
         "位与" | "位或" | "位异或" | "位右移" | "位加" | "位循环右移" | "位循环左移" | "位非" => {
             let 几参 = if 名文 == "位非" { 1 } else { 2 };
@@ -1135,6 +1571,25 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                             }
                         }
                     }
+                    // 索引读字段的规矩与 vm.mjs 一致：记录先问、索引后问。
+                    值::索引(h) => {
+                        let mut 出 = None;
+                        if let Some(Some(堆对象::索引(项))) = 机.堆.槽.get(h.0 as usize) {
+                            for (k, v) in 项 {
+                                if k.as_slice() == 名 {
+                                    出 = Some(*v);
+                                    break;
+                                }
+                            }
+                        }
+                        match 出 {
+                            Some(v) => 机.栈.push(v),
+                            None => {
+                                机.停机 = Some(错_字段);
+                                break;
+                            }
+                        }
+                    }
                     _ => {
                         机.停机 = Some(错_字段);
                         break;
@@ -1258,6 +1713,40 @@ fn 跑程序(函数们: &[函数], 主: usize, 码: &[指令], 串表: &[u16]) -
                 let 实参: Vec<值> = 机.栈.drain(起参..).collect();
                 let 名 = 串表[o..o + l].to_vec();
                 match 内置调用(&mut 机, &名, &实参) {
+                    Ok(v) => {
+                        机.栈.push(v);
+                        机.可能收();
+                        pc += 1;
+                    }
+                    Err(e) => {
+                        机.停机 = Some(e);
+                        break;
+                    }
+                }
+            }
+            指令::调方法(off, len, argc) => {
+                let o = off as usize;
+                let l = len as usize;
+                if o + l > 串表.len() {
+                    机.停机 = Some(错_越界);
+                    break;
+                }
+                let n = argc as usize;
+                if 机.栈.len() < n + 1 {
+                    机.停机 = Some(错_栈下溢);
+                    break;
+                }
+                let mut 参 = Vec::with_capacity(n);
+                for _ in 0..n {
+                    参.push(机.弹());
+                }
+                参.reverse();
+                let 主 = 机.弹();
+                if 机.停机.is_some() {
+                    break;
+                }
+                let 名 = &串表[o..o + l];
+                match 调区方法(&mut 机, 主, 名, &参) {
                     Ok(v) => {
                         机.栈.push(v);
                         机.可能收();
@@ -1399,6 +1888,7 @@ fn 解指令(op: u32, a: u32, bb: u32, w3: u32, val: f64) -> Result<指令, i32>
         31 => 指令::调内置(a, bb, w3),
         32 => 指令::赋值(a),
         33 => 指令::非,
+        34 => 指令::调方法(a, bb, w3),
         _ => return Err(错_编码),
     })
 }
