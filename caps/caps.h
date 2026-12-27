@@ -264,15 +264,17 @@ const Hmyr时间能力 *hmyr_空时间能力(void);
 /* 时间组的两格成员：time.now、time.sleep。 */
 size_t hmyr_时间成员表(const Hmyr时间能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
-/* --- 终端组：只返回字符串，一个字都不写出去 ------------------------------
+/* --- 终端组：纯字符串六格 + 输入三格 ------------------------------------
  *
- * 与 capabilities.mjs 的 terminal 组对应，但只做「纯字符串」那六格：size、
- * clear、escape、color、hide、show。输入那三格（isTTY、setRaw、readSync）要真的
- * 有一个终端在场，留给下一块砖 —— 它们的声明也不写，免得这一侧声称自己会。
+ * 与 capabilities.mjs 的 terminal 组对应：前六格（size、clear、escape、color、
+ * hide、show）只返回字符串；后三格（isTTY、setRaw、readSync）真的碰标准输入。
  *
- * 为什么它们可以没有终端：CAPABILITIES.txt 第七组写着「把终端控制序列当作值交回，
- * 由调用者决定写给谁」。所以这一组不碰 stdout，也不问机器要窗口大小 —— 尺寸与
+ * 为什么六格可以没有终端：CAPABILITIES.txt 第七组写着「把终端控制序列当作值交回，
+ * 由调用者决定写给谁」。所以那一半不碰 stdout，也不问机器要窗口大小 —— 尺寸与
  * JS 那一侧同一个默认值（options 没给时是 80x24）。
+ *
+ * 输入三格在不是终端时交回「不是」而不出错：isTTY 交回 0，setRaw 交回 0，
+ * 同步读仍按 fd 读（管道也是 fd，照样读得动），读不动才交回 -1。
  *
  * 与 file 组一样交回 malloc 出来的字符串：那意味着这一组也有 释放 —— 三个返回
  * 指向静态串的组（env、time、path 将来）不需要它，这一组需要。 */
@@ -291,13 +293,26 @@ typedef struct {
   char *(*隐藏)(void);
   char *(*显示)(void);
 
+  /* --- 输入三格：真的有一个终端时才有的三件事 --- */
+
+  /* isTTY：标准输入是不是终端。是交回 1，否交回 0。 */
+  int (*是终端)(void);
+
+  /* setRaw：打开/关闭原始模式。成功交回 1；不是终端或失败交回 0。 */
+  int (*原始模式)(int 开);
+
+  /* readSync：从标准输入同步读，最多 容量 字节。
+   * 交回读到的字节数；0 是「没有」（对应 JS 的 null，EOF 与读不到都算）；
+   * -1 是错（参数不对或读失败）。 */
+  long (*同步读)(char *出, long 容量);
+
   void (*释放)(char *s);
 } Hmyr终端能力;
 
 const Hmyr终端能力 *hmyr_默认终端能力(void);
 const Hmyr终端能力 *hmyr_空终端能力(void);
 
-/* 终端组的六格成员：size、clear、escape、color、hide、show。 */
+/* 终端组的九格成员：size、clear、escape、color、hide、show、isTTY、setRaw、readSync。 */
 size_t hmyr_终端成员表(const Hmyr终端能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
 /* --- 路径组：拼路径与问路径的形状 ---------------------------------------
