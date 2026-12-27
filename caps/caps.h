@@ -446,6 +446,45 @@ const HmyrUnicode能力 *hmyr_空Unicode能力(void);
 /* Unicode 组的五格成员：normalize、upper、lower、isLetter、isMark。 */
 size_t hmyr_Unicode成员表(const HmyrUnicode能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
+/* --- 线程组：起一个线程与一根共享的 32 位信号 -----------------------------
+ *
+ * 与 capabilities.mjs 的 thread 组对应：上限、spawn、signal、load、store、wait。
+ *
+ * JS 那侧的 spawn 收的是脚本地址（worker_threads 的 Worker），C 这一侧收的是
+ * 一个函数指针与它的一根参数 —— 同一件事在两种语言里的说法。
+ * 信号是一根 malloc 出来的 32 位整数（0 表示还在跑），读写用原子操作；
+ * 「等」在它离开 0 之前睡，超时交回 0（等到了交回 1）。
+ *
+ * 上限是调用方给的数，0 表示不设限（与 JS 那边同一个约定）。
+ */
+
+typedef struct {
+  const char *const *声明;
+  int 声明数;
+
+  int 上限;
+
+  /* 起一个线程：成功交回 1，起不来交回 0。 */
+  int (*启动)(void (*函数)(void *), void *参数);
+
+  /* 一根共享的 32 位信号（初值 0）。失败 NULL。 */
+  int *(*信号)(void);
+
+  int (*载)(const int *信号);
+  void (*存)(int *信号, int 值);
+
+  /* 等信号离开 0，最多 毫秒 毫秒。等到了交回 1，超时交回 0。 */
+  int (*等)(const int *信号, int 毫秒);
+
+  void (*释放信号)(int *信号);
+} Hmyr线程能力;
+
+const Hmyr线程能力 *hmyr_默认线程能力(void);
+const Hmyr线程能力 *hmyr_空线程能力(void);
+
+/* 线程组的五格成员：spawn、signal、load、store、wait。 */
+size_t hmyr_线程成员表(const Hmyr线程能力 *能力, Hmyr能力成员 *出, size_t 容量);
+
 #ifdef __cplusplus
 }
 #endif
