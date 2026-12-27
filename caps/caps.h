@@ -264,6 +264,42 @@ const Hmyr时间能力 *hmyr_空时间能力(void);
 /* 时间组的两格成员：time.now、time.sleep。 */
 size_t hmyr_时间成员表(const Hmyr时间能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
+/* --- 终端组：只返回字符串，一个字都不写出去 ------------------------------
+ *
+ * 与 capabilities.mjs 的 terminal 组对应，但只做「纯字符串」那六格：size、
+ * clear、escape、color、hide、show。输入那三格（isTTY、setRaw、readSync）要真的
+ * 有一个终端在场，留给下一块砖 —— 它们的声明也不写，免得这一侧声称自己会。
+ *
+ * 为什么它们可以没有终端：CAPABILITIES.txt 第七组写着「把终端控制序列当作值交回，
+ * 由调用者决定写给谁」。所以这一组不碰 stdout，也不问机器要窗口大小 —— 尺寸与
+ * JS 那一侧同一个默认值（options 没给时是 80x24）。
+ *
+ * 与 file 组一样交回 malloc 出来的字符串：那意味着这一组也有 释放 —— 三个返回
+ * 指向静态串的组（env、time、path 将来）不需要它，这一组需要。 */
+
+typedef struct {
+  const char *const *声明;
+  int 声明数;
+
+  /* 终端尺寸。成功交回 1 并把两个数填好；空能力交回 0（出参不动）。 */
+  int (*尺寸)(int *列, int *行);
+
+  /* 以下五个交回 malloc 出来的字符串，调用方用 释放 收掉；失败交回 NULL。 */
+  char *(*清除)(void);
+  char *(*转义)(const char *s);
+  char *(*颜色)(int n);
+  char *(*隐藏)(void);
+  char *(*显示)(void);
+
+  void (*释放)(char *s);
+} Hmyr终端能力;
+
+const Hmyr终端能力 *hmyr_默认终端能力(void);
+const Hmyr终端能力 *hmyr_空终端能力(void);
+
+/* 终端组的六格成员：size、clear、escape、color、hide、show。 */
+size_t hmyr_终端成员表(const Hmyr终端能力 *能力, Hmyr能力成员 *出, size_t 容量);
+
 #ifdef __cplusplus
 }
 #endif
