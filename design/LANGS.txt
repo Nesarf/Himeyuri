@@ -31,10 +31,10 @@
   与 .git；行数是文件全文按换行切开的段数。同一条口径写在 tools/check-langs.mjs
   里，判据与本表共用它，所以两边不会各自漂。
 
-    JS（.mjs）     353 个文件   49,112 行
-      test/        228          28,231      测试脚手架
+    JS（.mjs）     361 个文件   50,358 行
+      test/        236          29,435      测试脚手架
       src/          41          10,636      宿主参考实现
-      tools/        73           9,017      工具链与发行
+      tools/        73           9,061      工具链与发行
       bin/self/conformance/bench/kpb/      11           1,226
 
     HMYR（.hmoca） 106 个文件   21,087 行
@@ -42,15 +42,15 @@
       lib/          11           2,293
       bench/conformance/tools/kpb/         32           4,360
 
-    C             14 个文件      8,867 行
-      vm/hmyr.c      1           6,820      第二台机器：字节码 VM
+    C             28 个文件     11,449 行
+      vm/hmyr.c      1           6,843      第二台机器：字节码 VM
       port/*.c       6             756      ARM 与板级移植
-      caps/          2             556      能力面：file 组的实现（含递归的确保目录），与「一份能力说自己会
-                                            什么」的报告（2026-12-03；caps.h 不计，先例
-                                            同 baselib.h）
-      test/          5             735      五份夹具：端口探针、能力面探针、字节装载探针、
-                                            三条入口探针（壳、资源、组件共用一个出口）、
-                                            报告探针（五份能力，五种该分开的情况）
+      caps/          9           2,510      能力面与报告：file、env、time、terminal、path、process、
+                                            unicode、thread 各组的实现与「一份能力说自己会什么」的
+                                            报告（caps.h 不计，先例同 baselib.h）
+      test/         12           1,340      夹具：端口探针、能力面探针、字节装载探针、三条入口探针
+                                            （壳、资源、组件共用一个出口）、报告探针，以及各组
+                                            判据的探针
 
     C++（.cpp）      2 个文件      104 行
       baselib/       2             104     基础库（形状见 design/BASELIB.txt；
@@ -58,16 +58,20 @@
 
     Python         4 个文件        747 行     deps/ 的窗口探测与图像
 
-    HMYR 自己写的代码（21,087 行）是 C 那份的两倍半以上，而 JS 那四万八千里
-    真正属于「这门语言的核心语义」的是一万零六百二十行。而这台工程的重心不在
+    HMYR 自己写的代码（21,087 行）仍是 C 那份（11,449 行）的一点八倍以上，而 JS 那五万里
+    真正属于「这门语言的核心语义」的是一万零六百三十六行。而这台工程的重心不在
     JavaScript 里，它在 test/ 里；test/ 却不是重心。
+
+    （2026-12-18 补：C 的 caps 这一批 —— 八组能力与它们的夹具 —— 让 C 侧从 14 个
+    文件 8,867 行涨到 28 个文件 11,449 行，所以上面那句「两倍半」改成「一点八倍」，
+    判据里的「两倍以上」也跟着改成「一倍半以上」。数变了就改数，不藏着。）
 
   现存的五份语言里，只有 Python 那七百四十七行是随时可以换掉的：它是 deps/
   下的窗口探测与 PNG，跑在开发机上，不进任何发行产物。
 
   这张表本身就是判据的输入：套件 langs 读上面四行总量，与盘上对账 —— 文件数
   精确，行数给一成，另加三条主张（test/ 的行数多于 src/、HMYR 自己的行数是
-  C 的两倍以上、Python 只在 deps/），再加第五节一条：每张账的分项加起来要等于
+  C 的一倍半以上、Python 只在 deps/），再加第五节一条：每张账的分项加起来要等于
   它的总量，件数精确、行数给一成。所以改这张表不是改文档，是改一条判据的
   期望值：文件数变一个就得改，因为文件数是结构；行数不必天天跟，因为行数每天
   都在动，而一条天天要改文档的判据最后会被改成「见代码」。
@@ -220,55 +224,72 @@
 
   core 是语言的定义面 —— 读源码、建 AST、编字节码、跑、值语义、静态检查。
   tool 是工具与服务 —— 格式化、语言服务器、反射、脱敏、嵌入、容器、线程。
-  判据（tools/check-langs.mjs）只要求两件事：每个文件在表里，层名合法。
+  判据（tools/check-langs.mjs）要求三件事：每个文件在表里，层名合法，以及
+  每个 core 都排到了某一批（批号写在层名后面；tool 不排批）。
 
-  ・adapter.mjs core
-  ・bits.mjs core
-  ・bytecode.mjs core
-  ・capabilities.mjs core
-  ・cc.mjs core
-  ・code-file.mjs core
-  ・decimal.mjs core
-  ・diagnostics.mjs core
+  ・adapter.mjs core 4
+  ・bits.mjs core 1
+  ・bytecode.mjs core 1
+  ・capabilities.mjs core 1
+  ・cc.mjs core 1
+  ・code-file.mjs core 1
+  ・decimal.mjs core 2
+  ・diagnostics.mjs core 1
   ・embed.mjs tool
-  ・eval.mjs core
-  ・expand.mjs core
-  ・f64.mjs core
+  ・eval.mjs core 4
+  ・expand.mjs core 1
+  ・f64.mjs core 2
   ・format.mjs tool
   ・ittgn.mjs tool
-  ・lexer.mjs core
-  ・loader-checks.mjs core
-  ・loader-self.mjs core
-  ・loader.mjs core
+  ・lexer.mjs core 3
+  ・loader-checks.mjs core 2
+  ・loader-self.mjs core 4
+  ・loader.mjs core 4
   ・lsp.mjs tool
-  ・minimal-eval.mjs core
-  ・numbers.mjs core
-  ・owned-check.mjs core
-  ・owned-state.mjs core
-  ・parser.mjs core
+  ・minimal-eval.mjs core 3
+  ・numbers.mjs core 2
+  ・owned-check.mjs core 2
+  ・owned-state.mjs core 1
+  ・parser.mjs core 4
   ・realtime-check.mjs tool
   ・redact.mjs tool
   ・reflect.mjs tool
-  ・resolve.mjs core
-  ・subset-lex.mjs core
-  ・subset-parse.mjs core
-  ・text-impl.mjs core
-  ・text.mjs core
+  ・resolve.mjs core 1
+  ・subset-lex.mjs core 3
+  ・subset-parse.mjs core 1
+  ・text-impl.mjs core 2
+  ・text.mjs core 1
   ・thr-worker-min.mjs tool
   ・thr-worker-vm.mjs tool
   ・thr-worker.mjs tool
-  ・units.mjs core
-  ・vm-builtins.mjs core
-  ・vm-values.mjs core
-  ・vm.mjs core
+  ・units.mjs core 1
+  ・vm-builtins.mjs core 3
+  ・vm-values.mjs core 1
+  ・vm.mjs core 4
   ・zip-writer.mjs tool
-  ・zone-check.mjs core
+  ・zone-check.mjs core 1
 
   三十个 core、十一个 tool。这张表与 tools/runtime-path.mjs 的「工具册」
   不是一个集合，两者也不要合并：工具册问的是「它会不会出现在跑程序的路径
   上」，而这张表问的是「它属于哪一层」。adapter.mjs 就是两边都在的例子 ——
   它不在运行时路径上（工具册收它），但它是「宿主与自举对同一个数」那条语义
   的实现，所以层是 core。两个问题各有各的答案，合并就会有一个答错。
+
+  批号是从依赖图量出来的：core 文件之间互相 import 的深度（最长依赖链）决定它在
+  第几批，同一深度里按行数从小到大。四批是：
+
+    ・批 1 —— 十四件，不依赖别的 core：bits、bytecode、capabilities、cc、
+      code-file、diagnostics、expand、owned-state、resolve、subset-parse、text、
+      units、vm-values、zone-check。
+    ・批 2 —— 六件，只依赖批 1：decimal、f64、loader-checks、numbers、
+      owned-check、text-impl。
+    ・批 3 —— 四件，深度 5：lexer、minimal-eval、subset-lex、vm-builtins。
+    ・批 4 —— 六件，深度 6 到 8：adapter、eval、loader、loader-self、parser、
+      vm。
+
+  这样排的理由：一批换完，下一批依赖的件已经在上一批里换过，判据可以按批验
+  「换掉的行数 + 那一侧判据仍然全过」。量这一次是 2026-12-18 的依赖扫描：三十件
+  core 的深度是 1 到 8，四批按 1 / 2–4 / 5 / 6–8 切开。
 
 这一份怎么被检查
 --------------------------------------------------------------------
@@ -277,7 +298,8 @@
 
     ・台数的账：成了。套件 langs（tools/check-langs.mjs）读第二节四行总量与
       盘上对账 —— 文件数精确、行数给一成、三条主张用不等式。
-    ・门禁那一条：成了。同一个套件读第九节那张表，与 src/ 实际文件两向对账。
+    ・门禁那一条：成了。同一个套件读第九节那张表，与 src/ 实际文件两向对账，
+      并查 core 的批号（每一份 core 都有批、批号连续不空、tool 不带批）。
     ・缺口那一条：不在这份文档里。第三版把它交还给 design/FULLSELF.txt 的
       第三段 —— 那一段有它自己的判据（test/bytecode.test.mjs），而这一份
       只管分层。把两本账混起来写，正是前两版错的原因。

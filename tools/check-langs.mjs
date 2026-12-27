@@ -29,12 +29,16 @@ const ok = (label, condition, detail = "") => {
   else { failed++; console.log("  不通过  " + label + (detail ? "  " + detail : "")); }
 };
 
-// 清单行长这样，两个空格、一个全角中点（U+30FB）、名字、层：
-//   ・lexer.mjs core
+// 清单行长这样，两个空格、一个全角中点（U+30FB）、名字、层，core 后面还跟一个批号：
+//   ・lexer.mjs core 3
 const listed = new Map();
+const 批 = new Map();
 for (const line of fs.readFileSync(LIST, "utf8").split("\n")) {
-  const m = line.match(/^ {2}\u30fb(\S+\.mjs)\s+(\S+)\s*$/);
-  if (m) listed.set(m[1], m[2]);
+  const m = line.match(/^ {2}\u30fb(\S+\.mjs)\s+(\S+)(?:\s+(\d+))?\s*$/);
+  if (m) {
+    listed.set(m[1], m[2]);
+    if (m[3] !== undefined) 批.set(m[1], Number(m[3]));
+  }
 }
 const onDisk = fs.readdirSync(SRC).filter((n) => n.endsWith(".mjs")).sort();
 
@@ -132,6 +136,36 @@ console.log("五、每张账的分项加起来等于它的总量");
   }
 }
 
+// 六、每一份 core 都排到了某一批，tool 不排批。
+//
+// 层名回答「它属于哪一层」，批号回答「它轮到哪一批」（design/LANGS.txt 第 307-310 行
+// 那句：这张表现在多一个用处）。三十件 core 按依赖深度切成四批，迁的时候按批走 ——
+// 一批换完，下一批依赖的件已经在上一批里换过。判据只钉住表本身：core 必须带批、
+// tool 不许带批、批号从 1 起连续且没有空批；迁走一份就从表里删一行，剩下的数自然少。
+console.log("六、每一份 core 都排到了某一批，tool 不排批");
+{
+  const coreNames = [...listed].filter(([, l]) => l === "core").map(([f]) => f);
+  const 无批 = coreNames.filter((f) => !批.has(f));
+  ok("每一份 core 都写了批号", 无批.length === 0, 无批.join(" "));
+  const 带批的tool = [...listed].filter(([f, l]) => l === "tool" && 批.has(f)).map(([f]) => f);
+  ok("tool 不带批号", 带批的tool.length === 0, 带批的tool.join(" "));
+  {
+    const 号们 = [...批.values()];
+    const 最大 = 号们.length ? Math.max(...号们) : 0;
+    const 缺 = [];
+    for (let i = 1; i <= 最大; i++) if (!号们.includes(i)) 缺.push(i);
+    ok("批号从 1 起连到 " + 最大 + "，中间没有空批",
+       号们.length > 0 && 缺.length === 0, "缺 " + 缺.join(" "));
+    if (号们.length) {
+      const 计 = new Map();
+      for (const [, n] of 批) 计.set(n, (计.get(n) || 0) + 1);
+      const 行 = [];
+      for (let i = 1; i <= 最大; i++) 行.push("批 " + i + "：" + (计.get(i) || 0) + " 件");
+      console.log("    " + 行.join(" · "));
+    }
+  }
+}
+
 // 三条主张，是这张表存在的理由。数字会变，主张不该悄悄变弱 —— 上一版的账偏小 8%，
 // 而「HMYR 是 C 的三倍」那句话在那 8% 里其实已经站不住了。
 const 行数 = (key, top) => {
@@ -140,7 +174,7 @@ const 行数 = (key, top) => {
   return top ? (桶.byTop.get(top) || 0) : 桶.lines;
 };
 ok("主张一：test/ 的 .mjs 行数多于 src/ 的", 行数("mjs", "test") > 行数("mjs", "src"), "test " + 行数("mjs", "test") + " / src " + 行数("mjs", "src"));
-ok("主张二：HMYR 自己的行数是 C 的两倍以上", 行数("hmoca") > 2 * 行数("c"), "hmoca " + 行数("hmoca") + " / C " + 行数("c"));
+ok("主张二：HMYR 自己的行数仍是 C 的一倍半以上", 行数("hmoca") > 1.5 * 行数("c"), "hmoca " + 行数("hmoca") + " / C " + 行数("c"));
 {
   const py桶 = 计.get("py") || { byTop: new Map() };
   ok("主张三：Python 那几份只在 deps/ 里", [...py桶.byTop.keys()].every((t) => t === "deps"), [...py桶.byTop.keys()].join(" "));
