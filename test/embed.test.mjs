@@ -36,7 +36,7 @@ console.log("the envelope");
 }
 
 // ---- read_text really reads, and only when allowed ----
-console.log("\nread-only file access");
+console.log("\nfile access under the grant");
 const scratch = path.join(os.tmpdir(), "hmyr-embed-sample.txt");
 fs.writeFileSync(scratch, "content from disk\n", "utf8");
 {
@@ -53,14 +53,31 @@ fs.writeFileSync(scratch, "content from disk\n", "utf8");
   const r = runEmbedded('fn main() {\n  print(write_text("x", "y"))\n}\n', []);
   ok("writing now exists, and needs the file effect just like reading", !r.ok && codesOf(r).includes("HMYR-內-001"), codesOf(r).join(","));
 }
+{
+  const out = path.join(os.tmpdir(), "hmyr-embed-written.txt");
+  fs.rmSync(out, { force: true });
+  const source = 'fn main() effects(file) {\n  write_text(' + JSON.stringify(out) + ', "ok")\n}\n';
+  const r = runEmbedded(source, ["file"]);
+  ok("a script granted file can write too", r.ok && fs.readFileSync(out, "utf8") === "ok", codesOf(r).join(","));
+  fs.rmSync(out, { force: true });
+}
+{
+  const out = path.join(os.tmpdir(), "hmyr-embed-write-bytes.bin");
+  fs.rmSync(out, { force: true });
+  const source = 'fn main() {\n  write_bytes(' + JSON.stringify(out) + ', (65, 66))\n}\n';
+  const r = runEmbedded(source, []);
+  ok("write_bytes without the file effect is refused (it used to slip through)", !r.ok && codesOf(r).includes("HMYR-內-001") && !fs.existsSync(out), codesOf(r).join(","));
+  fs.rmSync(out, { force: true });
+}
 fs.rmSync(scratch, { force: true });
 
 // ---- the host describes itself ----
 {
   const d = describeHost();
   ok("the host says what it grants", Array.isArray(d.granted) && d.granted.includes("file"));
-  ok("the host says which builtins are effectful", d.effectful.read_text === "file");
-  ok("and it says plainly that it is read-only", /read/i.test(d.readOnly));
+  ok("the host says which builtins are effectful", d.effectful.read_text === "file" && d.effectful.write_text === "file" && d.effectful.write_bytes === "file");
+  ok("the envelope says file covers both reading and writing, with no read-only grant",
+     /covers both reading and writing/i.test(d.envelope) && /no read-only/i.test(d.envelope));
 }
 
 // ---- over a subprocess, which is how KID will do it ----

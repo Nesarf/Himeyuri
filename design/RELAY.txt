@@ -209,3 +209,39 @@
   unix: 那一支没有在测试里验：这台机器是 Windows，Node 在 Windows 上没有 Unix
   域套接字；它在 POSIX 上与 pipe: 走到同一行代码，所以不重复验。
   这一句写在这里，是为了让「十三项全过」这句话的边界清楚。
+
+嵌入通道：M5 的子进程 + JSON-RPC（2026-12-28 补记）
+====================================================================
+
+  M5 的通道住在 src/embed.mjs。它与上面四条走同一条路子：出口由调用方给、
+  失败早而说清；只是这里的出口换成了标准输入输出，调用方成了另一个进程。
+
+  启动，宿主起一个子进程 `node src/embed.mjs`，双方在 stdin / stdout 上走
+  JSON-RPC 2.0，一行一帧。stdout 只许出帧，诊断要么走 stderr，要么在帧的
+  diagnostics 里。
+
+  两个方法：
+
+    describe   无参数。交回 host 自述：language、version、granted（默认
+               HOST_EFFECTS = ["file"]）、builtins、effectful、envelope。
+    run        参数：granted（可选，缺省 HOST_EFFECTS）、source 或 file（源文
+               本或源文件路径）。交回 {ok, stage, output, value, diagnostics}；
+               stage 是 parse | link | grant | run。错误帧：-32700 不是 JSON
+               （id null）、-32601 没有这个方法、-32602 run 既没 source 也没
+               file、-32603 宿主内部抛错。
+
+  信封：granted 是宿主交给脚本的效果集；脚本 main 声明的效果只要有一个不在
+  granted 里，就在运行之前拒绝（HMYR-內-002，stage=grant，output 为空）；内
+  置读写按 BUILTIN_EFFECTS 那张表要效果，没声明就是 HMYR-內-001。
+
+  一句要紧的实话（2026-12-28 修）：file 同时覆盖读与写 —— read_text、read_bytes、
+  read_dir、is_dir、file_exists 与 write_text、write_bytes、read_line、read_lines
+  全要 file；授予 file 就是读写都通，这一版没有只读的 file 授予。原来 describeHost
+  还写着「没有写入内置」，那是旧的；现在如实说 file 覆盖两边、没有只读授权。
+  同时发现 write_bytes、read_line、read_lines 不在 JS 求值器的 BUILTIN_EFFECTS
+  里，不声明 file 也能写（write_bytes 实测写出两字节）—— 三格已经补上，判据进了
+  test/embed.test.mjs。
+
+  形状：每一条请求都是一帧、一次运行，没有会话复用，也没有回调与流式输出；宿主
+  自己决定授予哪一组效果。判据两侧对齐：语言侧 test/embed.test.mjs，宿主侧 KID
+  的 tools/check-himeyuri.mjs（挂进 KID selfcheck 的 himeyuri embed (M5) 节）。

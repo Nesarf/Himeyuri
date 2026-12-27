@@ -71,7 +71,7 @@ if (!有编译器) {
     const 出 = path.join(临, "pack.c");
     const r = spawnSync(exe, [码路, path.join(ROOT, "bootstrap/pack.hmtn"), 出, "pack_hmyrb"], {
       cwd: ROOT, encoding: "utf8", timeout: 300000,
-      env: { ...process.env, HMYR_STEPS: "2000000000" },
+      env: { ...process.env, HMYR_STEPS: "2000000000", HMYR_GC: "1", HMYR_MEM_LIMIT: "0" },
     });
     ok("嵌入器跑完了", r.status === 0, String(r.status) + " " + String(r.stderr).slice(0, 160));
     if (fs.existsSync(出)) {

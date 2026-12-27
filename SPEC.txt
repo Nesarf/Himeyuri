@@ -386,8 +386,13 @@ design/FILETYPE.txt 第三节。
   ・M3：符合性套件 + 错误编号：[成] conformance/ 里 70 个编号，每个都有一句中文人话
     （plain.mjs）与至少一条能触发它的用例；tools/conformance.mjs 逐条对账。
   ・M4：首个真用户（KPB 的谱／混／音色）：[成] kpb/ 那一支在跑，判据是 kpb 那套。
-  ・M5：可嵌入：KID 里跑一段 HMYR 脚本：[未成] 子进程 + JSON-RPC 的设计在
-    design/RELAY.txt，而宿主那一侧还没有接。
+  ・M5：可嵌入：KID 里跑一段 HMYR 脚本：[成] 子进程 + JSON-RPC 的通道在
+    src/embed.mjs（协议见 design/RELAY.txt 的「嵌入通道」节），语言侧判据
+    test/embed.test.mjs（19 项），宿主侧是 KID 的 tools/check-himeyuri.mjs（5 项，
+    挂进 KID selfcheck 的 himeyuri embed (M5) 节）。信封在 2026-12-28 收口时补了
+    两个洞：write_bytes、read_line、read_lines 原先不在 JS 求值器的效果表里；
+    describeHost 原先还说没有写入内置 —— 现在如实写 file 同时覆盖读与写，
+    这一版没有只读的 file 授予。
   ・M6：工具链：格式化器 → AST 反射 → LSP：[成] 三段都有（fmt、reflect、lsp 三套，
     加上 lspsymbol、lspcompletion、lspmodule）。编辑器里能补全与跳转。
   ・M7：自举：[成] self/ 用 HMYR 写了词法与语法、语句与体、求值器、编译器、打包器；
@@ -437,7 +442,7 @@ design/FILETYPE.txt 第三节。
     取消的两种形态按「谁能被语言调度」分界；效果跨任务只落在派生处。
     见 design/CONCURRENCY.txt（含六个反例与验收）。
   ・编译目标（[定] 2026-10）：先解释器，再 WASM，最后原生。理由：语义先钉住，再谈速度；宿主实现已经有了（src/eval.mjs）。
-  ・与 KID 的嵌入（[定] 2026-10）：子进程 ＋ JSON-RPC。宿主授予一组效果，脚本的 main 只能声明这一组的子集，超出即拒（HMYR-R0202）；宿主只提供读取的内置函数 read_text（需要 file 效果），没有写入的内置函数——「只读文件」因此是事实，不是承诺。
+  ・与 KID 的嵌入（[定] 2026-10；2026-12-28 起为 [成]）：子进程 ＋ JSON-RPC（src/embed.mjs，协议见 design/RELAY.txt 的「嵌入通道」节）。宿主授予一组效果，脚本的 main 只能声明这一组的子集，超出即拒（HMYR-內-002）；内置按 BUILTIN_EFFECTS 一张表走，file 覆盖读与写两边（read_text、read_bytes、read_dir、is_dir、file_exists 与 write_text、write_bytes、read_line、read_lines）。授予 file 因此读也通、写也通——这一版没有只读的 file 授予；要只读得另立效果，或由宿主在文件那一侧做限制。判据：语言侧 test/embed.test.mjs，宿主侧 KID 的 tools/check-himeyuri.mjs。
   ・工具链命名（[定] 2026-10）：编译器 hibana（火花）· 包管理 kagaribi（篝火）· 格式化器 tomoshibi（灯火）· REPL yu（湯）。取意山丹与火，也留一处给温泉。
   ・标准库第一圈（[定] 2026-10）：数值与序列：abs · min · max · len · int · str · fmt_number（按档案格式化数字，而它不是 str，见 2.8）；输出：print；内存：arena 与 owned（三区模型的头两区：竞技场一次释放全部，所有权格子一次装一个值、取出即转移；第三区 managed 由 freeze／adopt 到达，见 design/MEMORY.txt）；FFI：bytes_view／view_len／view_get／view_set（一段窗口，读写都走它，三个问题的答案见 design/FFI.txt）；文件：read_text（需要 file 效果；宿主不提供写入）与 read_bytes（读原始字节，嵌入与打包要它，同样需要 file 效果）与 read_dir（列一个目录，交回排好序的名字元组，含目录名，同样需要 file 效果；排序由世界那一侧做，因为两台机器必须交回同一个顺序）与 is_dir（问一个路径是不是目录，交回 Bool，同样需要 file 效果；问不到就是 false——「问不到」与「不是」在调用者眼里通常是同一件事）与 校验和（CRC32：收字节元组，元素可以是一字节也可以是一块，交回一个 32 位的无符号数；纯算术，所以不需要效果。多吉性与 ZIP 都要它）；输入：read_stdin_line（读标准输入的一行，交回 {行, 结束}，结束是 EOF）与 read_stdin_bytes（读 N 个字节，交回 {字节们, 结束}）与 bytes_to_text（字节元组按 UTF-8 解码成文本）；进程：run_program（需要 process 效果；必须带超时，缺省 10 秒，被停下的程序会报告 timedOut）；时间：now_ms（不需要效果，但破坏可复现性——要可复现的程序不要用它）。；文件与时间：待加。GUI 与 3D 交给绑定。判据：求值器里的每个内置函数都必须在这一行里点名。
 

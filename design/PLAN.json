@@ -113,19 +113,22 @@
       "id": "embed",
       "title": "M5 可嵌入：在 KID 里跑一段 HMYR 脚本",
       "scope": "stage",
-      "status": "open",
+      "status": "done",
       "parent": "language",
       "after": [
         "host-impl"
       ],
-      "verifiedBy": [],
+      "verifiedBy": [
+        "test/embed.test.mjs"
+      ],
       "touches": [
         "design/RELAY.txt",
         "src/embed.mjs",
-        "src/capabilities.mjs"
+        "src/capabilities.mjs",
+        "test/embed.test.mjs"
       ],
-      "notes": "子进程加 JSON-RPC 的设计在 design/RELAY.txt，而宿主那一侧还没有接。这是七个里程碑里唯一未成的一个 —— 缺的不是语言，是一条让另一个进程把脚本递进来的通道。",
-      "state": ""
+      "notes": "子进程加 JSON-RPC 的通道住在 src/embed.mjs，协议写在 design/RELAY.txt 的「嵌入通道」节。2026-12-28 收口：语言侧 test/embed.test.mjs 19 项，宿主侧 KID 的 tools/check-himeyuri.mjs 5 项（挂 KID selfcheck 的 himeyuri embed (M5) 节），两侧都跑过。同一轮补了信封的两个洞：write_bytes、read_line、read_lines 原先不在 JS 求值器的 BUILTIN_EFFECTS 里（不声明 file 也能写，write_bytes 实测写出两字节）；describeHost 原来说「没有写入内置」，而 file 实际读写都放行。现在 describeHost 如实写 file 同时覆盖读与写、没有只读的 file 授予，test/embed.test.mjs 也加了对应判据。",
+      "state": "已验收：语言侧 test/embed.test.mjs；宿主侧 KID tools/check-himeyuri.mjs（挂 KID selfcheck）"
     },
     {
       "id": "toolchain",
@@ -389,11 +392,11 @@
     }
   },
   "status": {
-    "summary": "十七个目标里十一个的判据跑过并通过；五个 open 各写清了缺什么；项目级那一条是自举与成熟度本身，还在走。这一份的重心是「同一份源码、两台机器、同一个答案」那一句，不是行数。",
+    "summary": "十七个目标里十二个的判据跑过并通过；四个 open 各写清了缺什么；项目级那一条是自举与成熟度本身，还在走。这一份的重心是「同一份源码、两台机器、同一个答案」那一句，不是行数。",
     "asOf": "2026-12-28",
     "metrics": {
-      "goalsDone": 11,
-      "goalsOpen": 5,
+      "goalsDone": 12,
+      "goalsOpen": 4,
       "goalsActive": 1
     }
   },

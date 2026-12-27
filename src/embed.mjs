@@ -48,13 +48,17 @@ export function runEmbedded(source, granted = []) {
 }
 
 export function describeHost() {
+  const effectful = {
+    read_text: "file", read_bytes: "file", read_dir: "file", is_dir: "file", file_exists: "file",
+    write_text: "file", write_bytes: "file", read_line: "file", read_lines: "file",
+  };
   return {
     language: "Himeyuri",
     version: "0.1.0-m2",
     granted: HOST_EFFECTS,
-    builtins: ["print", "len", "str", "int", "abs", "min", "max", "arena", "read_text"],
-    effectful: { read_text: "file" },
-    readOnly: "the host provides reading and no writing builtin: that is what makes {file} mean reading",
+    builtins: ["print", "len", "str", "int", "abs", "min", "max", "arena", ...Object.keys(effectful)],
+    effectful,
+    envelope: "a script's main may only declare effects in the host's grant list, and an effectful builtin needs its effect declared. file covers both reading and writing (read_text, read_bytes, read_dir, is_dir, file_exists and write_text, write_bytes, read_line, read_lines); there is no read-only file grant in this version",
   };
 }
 
