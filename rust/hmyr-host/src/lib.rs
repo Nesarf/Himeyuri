@@ -3,10 +3,11 @@
 //! 2026-12-18：按 design/RUSTHOST.txt 那一页。第一版只有数值子集；这一版加上
 //! 句柄堆与两种聚合值（元组、记录）和串。回收用标记清扫，根是槽与栈。
 
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 static 收集次数: AtomicU32 = AtomicU32::new(0);
 static 阈值: AtomicU32 = AtomicU32::new(65536);
+static 最大步数: AtomicU64 = AtomicU64::new(5_000_000);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct 句柄(u32);
@@ -133,14 +134,17 @@ enum 指令 {
     大,
     小等,
     大等,
+    余,
+    假跳留(u32),
+    真跳留(u32),
+    全域取(u32, u32),
+    全域存(u32, u32),
     常量串(u32, u32),
     组(u32),
     索引,
     字段(u32, u32),
     记录(u32, u32),
 }
-
-const 最大步数: u64 = 5_000_000;
 
 const 错_除零: i32 = 1;
 const 错_栈下溢: i32 = 2;
@@ -151,10 +155,12 @@ const 错_编码: i32 = 6;
 const 错_槽越界: i32 = 7;
 const 错_越界: i32 = 8;
 const 错_字段: i32 = 9;
+const 错_未定义: i32 = 10;
 
 struct 机 {
     槽: Vec<值>,
     栈: Vec<值>,
+    全局: Vec<(Vec<u16>, 值)>,
     堆: 堆,
     停机: Option<i32>,
     步: u64,
@@ -198,6 +204,7 @@ impl 机 {
         if self.堆.用量 > 阈值.load(Ordering::Relaxed) as usize {
             let mut 根 = self.栈.clone();
             根.extend(self.槽.iter().copied());
+            根.extend(self.全局.iter().map(|(_, v)| *v));
             self.堆.收集(&根);
         }
     }
@@ -207,6 +214,7 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
     let mut 机 = 机 {
         槽: vec![值::空; 槽数],
         栈: Vec::new(),
+        全局: Vec::new(),
         堆: 堆::新(),
         停机: None,
         步: 0,
@@ -216,7 +224,7 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
         if 机.停机.is_some() {
             break;
         }
-        if 机.步 >= 最大步数 {
+        if 机.步 >= 最大步数.load(Ordering::Relaxed) {
             机.停机 = Some(错_步数超限);
             break;
         }
@@ -394,29 +402,45 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
                 }
                 let 运算 = 码[pc];
                 if let (值::串(ha), 值::串(hb)) = (a, b) {
-                    let mut 等 = false;
+                    let mut 比 = 0i32;
                     if let (Some(Some(堆对象::串(sa))), Some(Some(堆对象::串(sb)))) = (
                         机.堆.槽.get(ha.0 as usize),
                         机.堆.槽.get(hb.0 as usize),
                     ) {
-                        等 = sa == sb;
+                        let n = sa.len().min(sb.len());
+                        let mut i = 0;
+                        while i < n {
+                            if sa[i] < sb[i] {
+                                比 = -1;
+                                break;
+                            }
+                            if sa[i] > sb[i] {
+                                比 = 1;
+                                break;
+                            }
+                            i += 1;
+                        }
+                        if 比 == 0 {
+                            比 = if sa.len() < sb.len() {
+                                -1
+                            } else if sa.len() > sb.len() {
+                                1
+                            } else {
+                                0
+                            };
+                        }
                     }
-                    match 运算 {
-                        指令::等 => {
-                            机.栈.push(值::布尔(等));
-                            pc += 1;
-                            continue;
-                        }
-                        指令::不等 => {
-                            机.栈.push(值::布尔(!等));
-                            pc += 1;
-                            continue;
-                        }
-                        _ => {
-                            机.停机 = Some(错_类型);
-                            break;
-                        }
-                    }
+                    let r = match 运算 {
+                        指令::等 => 比 == 0,
+                        指令::不等 => 比 != 0,
+                        指令::小 => 比 < 0,
+                        指令::大 => 比 > 0,
+                        指令::小等 => 比 <= 0,
+                        _ => 比 >= 0,
+                    };
+                    机.栈.push(值::布尔(r));
+                    pc += 1;
+                    continue;
                 }
                 let x = 机.数(a);
                 let y = 机.数(b);
@@ -432,6 +456,96 @@ fn 跑(码: &[指令], 槽数: usize, 串表: &[u16]) -> (i32, f64) {
                     _ => x >= y,
                 };
                 机.栈.push(值::布尔(r));
+                pc += 1;
+            }
+            指令::余 => {
+                let b = 机.弹();
+                let a = 机.弹();
+                if 机.停机.is_some() {
+                    break;
+                }
+                let x = 机.数(a);
+                let y = 机.数(b);
+                if 机.停机.is_some() {
+                    break;
+                }
+                if y == 0.0 {
+                    机.停机 = Some(错_除零);
+                    break;
+                }
+                机.栈.push(值::数(x % y));
+                pc += 1;
+            }
+            指令::假跳留(a) => {
+                let v = match 机.栈.last().copied() {
+                    Some(v) => v,
+                    None => {
+                        机.停机 = Some(错_栈下溢);
+                        break;
+                    }
+                };
+                if !机.真(v) {
+                    pc = a as usize;
+                } else {
+                    机.弹();
+                    pc += 1;
+                }
+            }
+            指令::真跳留(a) => {
+                let v = match 机.栈.last().copied() {
+                    Some(v) => v,
+                    None => {
+                        机.停机 = Some(错_栈下溢);
+                        break;
+                    }
+                };
+                if 机.真(v) {
+                    pc = a as usize;
+                } else {
+                    机.弹();
+                    pc += 1;
+                }
+            }
+            指令::全域取(off, len) => {
+                let o = off as usize;
+                let l = len as usize;
+                if o + l > 串表.len() {
+                    机.停机 = Some(错_越界);
+                    break;
+                }
+                let 名 = &串表[o..o + l];
+                let mut 出 = None;
+                for (k, v) in &机.全局 {
+                    if k.as_slice() == 名 {
+                        出 = Some(*v);
+                        break;
+                    }
+                }
+                match 出 {
+                    Some(v) => 机.栈.push(v),
+                    None => {
+                        机.停机 = Some(错_未定义);
+                        break;
+                    }
+                }
+                pc += 1;
+            }
+            指令::全域存(off, len) => {
+                let o = off as usize;
+                let l = len as usize;
+                if o + l > 串表.len() {
+                    机.停机 = Some(错_越界);
+                    break;
+                }
+                let v = 机.弹();
+                if 机.停机.is_some() {
+                    break;
+                }
+                let 名 = 串表[o..o + l].to_vec();
+                match 机.全局.iter_mut().find(|(k, _)| k.as_slice() == 名.as_slice()) {
+                    Some((_, slot)) => *slot = v,
+                    None => 机.全局.push((名, v)),
+                }
                 pc += 1;
             }
             指令::常量串(off, len) => {
@@ -635,6 +749,11 @@ pub extern "C" fn set_threshold(n: u32) {
 }
 
 #[no_mangle]
+pub extern "C" fn set_step_limit(n: u32) {
+    最大步数.store(n as u64, Ordering::Relaxed);
+}
+
+#[no_mangle]
 pub extern "C" fn gc_runs() -> u32 {
     收集次数.load(Ordering::Relaxed)
 }
@@ -686,6 +805,11 @@ pub extern "C" fn run(ptr: *const u32, words: u32, slots: u32, strs: *const u16,
             22 => 指令::索引,
             23 => 指令::字段(a, bb),
             24 => 指令::记录(a, bb),
+            25 => 指令::余,
+            26 => 指令::假跳留(a),
+            27 => 指令::真跳留(a),
+            28 => 指令::全域取(a, bb),
+            29 => 指令::全域存(a, bb),
             _ => return 错_编码,
         };
         码.push(instr);
