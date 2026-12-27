@@ -237,6 +237,33 @@ const Hmyr环境能力 *hmyr_空环境能力(void);
 /* 环境组的四格成员：与 hmyr_文件成员表 同一个做法，知识的归属也在报告那一侧。 */
 size_t hmyr_环境成员表(const Hmyr环境能力 *能力, Hmyr能力成员 *出, size_t 容量);
 
+/* --- 时间组：读钟与等待 -------------------------------------------------
+ *
+ * 与 capabilities.mjs 的 time 组一一对应：now、sleep。CAPABILITIES.txt 第六组写着
+ * 「要可复现的程序不该用 now_ms」—— 这一句不是事后提醒，所以这一组不参与任何
+ * 「同一份源码同一个答案」的判据：两台机器上的墙钟本来就不是同一个数，判据要盯的是
+ * 关系（都在合理范围、两次调用不减、睡了多久确实过了一段），不是值。
+ *
+ * 与 env 组同一个形状：不复制，没有释放。now 交回 double 而不是整数类型：毫秒数
+ * 已经超过 32 位，而 JS 那一侧的值是一个双精度的数。 */
+
+typedef struct {
+  const char *const *声明;
+  int 声明数;
+
+  /* 自 Unix 纪元起的毫秒数。空能力交回 NaN（0 是一个合法的时间 —— 纪元那一刻）。 */
+  double (*现在)(void);
+
+  /* 睡 ms 毫秒，交回实际睡了多久。负的毫秒按 0 算。空能力交回 -1。 */
+  long (*睡)(long 毫秒);
+} Hmyr时间能力;
+
+const Hmyr时间能力 *hmyr_默认时间能力(void);
+const Hmyr时间能力 *hmyr_空时间能力(void);
+
+/* 时间组的两格成员：time.now、time.sleep。 */
+size_t hmyr_时间成员表(const Hmyr时间能力 *能力, Hmyr能力成员 *出, size_t 容量);
+
 #ifdef __cplusplus
 }
 #endif
