@@ -1,0 +1,10 @@
+[package]
+name = "hmyr-caps"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["rlib"]
+
+[dependencies]
+hmyr-host = { path = "../hmyr-host" }

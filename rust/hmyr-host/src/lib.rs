@@ -6,8 +6,8 @@
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 mod decimal;
-mod ucd;
-mod unicode;
+pub mod ucd;
+pub mod unicode;
 use decimal::{数成文, 文本成数};
 
 static 收集次数: AtomicU32 = AtomicU32::new(0);

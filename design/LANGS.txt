@@ -8,8 +8,8 @@
   专门类语言介入针对性开发。方向是对的，而「降低 JavaScript 使用率」这句话
   落到这个仓库上会指向一个错的行动 —— 因为使用率按什么算，决定了该动哪里。
 
-  按文件数算，三百六十五个 .mjs 里二百三十九个在 test/；按行数算，五万一
-  千六百二十五行里三万零五百六十九行在 test/。无论哪个口径，第一大的那块
+  按文件数算，三百六十六个 .mjs 里二百四十个在 test/；按行数算，五万一
+  千六百六十七行里三万零六百一十行在 test/。无论哪个口径，第一大的那块
   都是测试脚手架，而测试脚手架本来就该留在轻量级语言里。
 
   也就是说：若以使用率本身为目标，最省力的一步是重写测试，而它换不来任何
@@ -31,10 +31,10 @@
   与 .git；行数是文件全文按换行切开的段数。同一条口径写在 tools/check-langs.mjs
   里，判据与本表共用它，所以两边不会各自漂。
 
-    JS（.mjs）     365 个文件   51,625 行
-      test/        239          30,569      测试脚手架
+    JS（.mjs）     366 个文件   51,667 行
+      test/        240          30,610      测试脚手架
       src/          41          10,674      宿主参考实现
-      tools/        74           9,156      工具链与发行
+      tools/        74           9,157      工具链与发行
       bin/self/conformance/bench/kpb/      11           1,226
 
     HMYR（.hmoca） 106 个文件   21,087 行
@@ -56,7 +56,7 @@
       baselib/       2             104     基础库（形状见 design/BASELIB.txt；
                                             baselib.h 那三十九行接口按 .h 不计的先例不算）
 
-    Rust（.rs）      7 个文件     11,762 行    批 1 迁走的三件（rust/bits/、rust/units/、
+    Rust（.rs）      8 个文件     12,284 行    批 1 迁走的三件（rust/bits/、rust/units/、
                                                rust/owned-state/），加宿主运行时（rust/hmyr-host/：
                                                值、堆、数字成文与解析、指令 0..34、循环、
                                                调用帧与尾调用、内置，成串与字符串拼接、
@@ -64,7 +64,9 @@
                                                索引对象与 arena/owned、调方法与记录内置、
                                                数组与设、字节视图、UTF-8 解码与打包/格式化；
                                                ucd.rs 由 tools/ucd-rust.mjs 从 vm/ucd-*.h
-                                               生成的 Unicode 表，unicode.rs 是五个 Unicode 内置的算法）
+                                               生成的 Unicode 表，unicode.rs 是五个 Unicode 内置的算法），
+                                               另加能力层 rust/hmyr-caps（八组 trait 与桌面实现、
+                                               类表与报告，判据在 test/rust-caps.test.mjs）
 
     Python         4 个文件        747 行     deps/ 的窗口探测与图像
 
