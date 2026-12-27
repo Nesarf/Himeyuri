@@ -239,6 +239,28 @@ console.log("默认那份最小求值器，与 --host-eval 那条做同一件事
   }
 }
 
+console.log("--check：只读与编译，不执行");
+{
+  const 目录 = 临时mkdtempSync("hmyr-check-");
+  try {
+    const 好 = path.join(目录, "good.hmoca");
+    fs.writeFileSync(好, 'fn main() -> Int {\n  print("不应执行" + chr(10))\n  return 0\n}\n', "utf8");
+    const 出 = 启动(["--check", 好]);
+    ok("--check 好程序退出 0", 出.status === 0, String(出.status) + " " + JSON.stringify(String(出.stderr).slice(0, 100)));
+    ok("--check 不执行程序（没有那句 print）", !String(出.stdout).includes("不应执行") && !String(出.stderr).includes("不应执行"),
+       JSON.stringify(String(出.stdout).slice(0, 80)));
+    const 坏 = path.join(目录, "bad.hmoca");
+    fs.writeFileSync(坏, "fn main() -> Int {\n  return (1 + \n}\n", "utf8");
+    const 坏出 = 启动(["--check", 坏]);
+    ok("--check 坏程序退出 1 并给出诊断", 坏出.status === 1 && (String(坏出.stderr) + String(坏出.stdout)).length > 0,
+       String(坏出.status) + " " + JSON.stringify(String(坏出.stderr).slice(0, 100)));
+    const 缺 = 启动(["--check"]);
+    ok("--check 不带文件退出 2", 缺.status === 2, String(缺.status));
+  } finally {
+    fs.rmSync(目录, { recursive: true, force: true });
+  }
+}
+
 console.log("");
 console.log(passed + " passed, " + failed + " failed");
 process.exit(failed === 0 ? 0 : 1);

@@ -32,6 +32,39 @@ import { 设脱敏, 在用脱敏, 脱线 } from "../src/redact.mjs";
 // 解释那一面走 self/run.hmyr，会把 main 的返回值也打出来 —— 那是 REPL 的显示选择。
 // 编译这一面不打印返回值，跑的就是程序本身 —— 这才与 C 那台 hmyr <源码.hmyr> 的语义一致，
 // 于是「同一个程序，两台机器」这句话就有了可以逐字节比较的两个入口。
+// 只查不跑：--check 读一份源码、走编译器，把读与编译的错误摆出来，但一条指令都不执行。
+// 工具链（HIREN 的 tools/check.mjs）靠它检查一批源码而不产生副作用。
+if (process.argv.includes("--check")) {
+  const 其余 = process.argv.slice(2).filter((x) => !x.startsWith("-"));
+  const 目标 = 其余[0];
+  if (!目标) {
+    console.error("用法：node bin/hmyr.mjs --check 程序.hmoca");
+    process.exit(2);
+  }
+  const [{ loadUnit }, { 编译模块, 合并程序 }, path] = await Promise.all([
+    import("../src/loader.mjs"),
+    import("../src/bytecode.mjs"),
+    import("node:path"),
+  ]);
+  const 层 = loadUnit(path.resolve(目标));
+  if (!层.ok) {
+    for (const e of 层.diagnostics.errors) console.error(e.code + " " + e.message);
+    process.exit(1);
+  }
+  try {
+    const 模块表 = 层.order.map((f) => 编译模块(层.modules.get(f)));
+    const 入口 = 编译模块(层.modules.get(层.order[层.order.length - 1]));
+    合并程序(模块表, 入口);
+    process.exit(0);
+  } catch (e) {
+    if (e && e.code && String(e.code).startsWith("HMYR-")) {
+      console.error(e.code + " " + e.message);
+      process.exit(1);
+    }
+    throw e;
+  }
+}
+
 if (process.argv.includes("--compile")) {
   const 其余 = process.argv.slice(2).filter((x) =>
     x !== "--compile" && x !== "--host-scalars" && x !== "--own-scalars" && x !== "--own-arithmetic");

@@ -69,6 +69,7 @@ dist/           打包产物
 node bin/hmyr.mjs examples/hello.hmoca          # 默认路径（自举层解释）
 node bin/hmyr.mjs --host-eval examples/hello.hmoca
 node bin/hmyr.mjs --compile examples/hello.hmoca
+node bin/hmyr.mjs --check examples/hello.hmoca    # 只读入与编译，不执行
 node tools/check-all.mjs                        # 全部套件
 node tools/check-all.mjs --only owned,ffi       # 只跑几套
 node bench/realtime.mjs --runs 5                # 实时回调的标尺

@@ -145,15 +145,18 @@
         "test/lsp.test.mjs",
         "test/lsp-symbol-hmyr.test.mjs",
         "test/lsp-completion-hmyr.test.mjs",
-        "test/lsp-module.test.mjs"
+        "test/lsp-module.test.mjs",
+        "test/launcher.test.mjs"
       ],
       "touches": [
         "src/format.mjs",
         "src/reflect.mjs",
         "src/lsp.mjs",
-        "bin/hmyr.mjs"
+        "bin/hmyr.mjs",
+        "test/launcher.test.mjs",
+        "README.md"
       ],
-      "notes": "三段都有，编辑器里能补全与跳转。",
+      "notes": "三段都有，编辑器里能补全与跳转。\n\n【2026-12-28 --check】bin/hmyr.mjs 加 --check：loadUnit 之后调 编译模块 与 合并程序，只读入与编译、一条指令都不执行；好的源码退 0（不打程序自己的 print），读或编译有错就把编号与话写到 stderr 并退 1，没给文件退 2。test/launcher.test.mjs 加 4 项（共 46 项全过）。HIREN 的 tools/check.mjs 靠它做面向源码的检查，所以「检查」不必执行别人的程序。",
       "state": ""
     },
     {
