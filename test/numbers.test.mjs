@@ -241,7 +241,13 @@ console.log("二、那四份文件不再自己写数的原语，而入口与出�
   ok("numbers.mjs 读的是自己的十进制往返", /from "\.\/decimal\.mjs"/.test(数源));
   ok("numbers.mjs 不再自己碰 DataView", !/DataView|setFloat64|getBigUint64/.test(数源));
   const 桥 = 读("src/bits.mjs");
-  ok("位模式那一对住在 bits.mjs", /setFloat64/.test(桥) && /getBigUint64/.test(桥));
+  ok("位模式那一对搬进了 Rust，bits.mjs 只剩读 wasm 的壳",
+     /WebAssembly/.test(桥) && /bits\.wasm/.test(桥));
+  {
+    const 锈 = 读("rust/bits/src/lib.rs");
+    ok("Rust 导出了 value_to_bits 与 bits_to_value",
+       /fn value_to_bits/.test(锈) && /fn bits_to_value/.test(锈));
+  }
   ok("f64 也读那一份桥，不读 numbers", /from "\.\/bits\.mjs"/.test(读("src/f64.mjs")));
   for (const 相对 of ["src/lexer.mjs", "src/subset-lex.mjs"]) {
     const 文 = 读(相对);

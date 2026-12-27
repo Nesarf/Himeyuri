@@ -25,16 +25,16 @@
 
   口径写在这里，因为头一版这张表栽在口径上：它只数了六个目录，却写成「全仓库」，
   因此每一个数都偏小，而偏小的原因还藏在一句 -ErrorAction SilentlyContinue 里
-  （读失败的文件被静默跳过）。现在这一份只数参与构建与验收的十五个目录 ——
+  （读失败的文件被静默跳过）。现在这一份只数参与构建与验收的十六个目录 ——
   src、tools、test、self、lib、kpb、bench、conformance、vm、port、deps、bin、
-  bootstrap、baselib、caps —— 不含 examples、probes、data、runtime、dist、build
+  bootstrap、baselib、caps、rust —— 不含 examples、probes、data、runtime、dist、build
   与 .git；行数是文件全文按换行切开的段数。同一条口径写在 tools/check-langs.mjs
   里，判据与本表共用它，所以两边不会各自漂。
 
-    JS（.mjs）     361 个文件   50,358 行
-      test/        236          29,435      测试脚手架
-      src/          41          10,636      宿主参考实现
-      tools/        73           9,061      工具链与发行
+    JS（.mjs）     362 个文件   50,466 行
+      test/        237          29,533      测试脚手架
+      src/          41          10,645      宿主参考实现
+      tools/        73           9,062      工具链与发行
       bin/self/conformance/bench/kpb/      11           1,226
 
     HMYR（.hmoca） 106 个文件   21,087 行
@@ -56,6 +56,9 @@
       baselib/       2             104     基础库（形状见 design/BASELIB.txt；
                                             baselib.h 那三十九行接口按 .h 不计的先例不算）
 
+    Rust（.rs）      1 个文件         20 行    位模式那一对（批 1 第一件，rust/bits/，
+                                               编成 wasm 给 src/bits.mjs 那一层壳用）
+
     Python         4 个文件        747 行     deps/ 的窗口探测与图像
 
     HMYR 自己写的代码（21,087 行）仍是 C 那份（11,449 行）的一点八倍以上，而 JS 那五万里
@@ -66,7 +69,7 @@
     文件 8,867 行涨到 28 个文件 11,449 行，所以上面那句「两倍半」改成「一点八倍」，
     判据里的「两倍以上」也跟着改成「一倍半以上」。数变了就改数，不藏着。）
 
-  现存的五份语言里，只有 Python 那七百四十七行是随时可以换掉的：它是 deps/
+  现存的六份语言里，只有 Python 那七百四十七行是随时可以换掉的：它是 deps/
   下的窗口探测与 PNG，跑在开发机上，不进任何发行产物。
 
   这张表本身就是判据的输入：套件 langs 读上面四行总量，与盘上对账 —— 文件数
@@ -290,6 +293,11 @@
   这样排的理由：一批换完，下一批依赖的件已经在上一批里换过，判据可以按批验
   「换掉的行数 + 那一侧判据仍然全过」。量这一次是 2026-12-18 的依赖扫描：三十件
   core 的深度是 1 到 8，四批按 1 / 2–4 / 5 / 6–8 切开。
+
+  进度（2026-12-18）：批 1 的第一件 bits.mjs 已迁 —— 实现住在 rust/bits/（Rust 的
+  f64::to_bits / f64::from_bits，编成 wasm 385 字节），src/bits.mjs 只剩一层读 wasm
+  的壳（23 行）；判据 test/bits-rust.test.mjs（十一项）。「已迁」按实现算，不按文件算 ——
+  .mjs 那一层壳留着，是因为 Node 的 import 还得有一个入口。
 
 这一份怎么被检查
 --------------------------------------------------------------------
