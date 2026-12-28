@@ -94,3 +94,18 @@
   所以「与将来那个基础库共用一个世界」这句话两侧都有实证。剩下的三步（HMYR 编译器
   在这个库上跑、自举、库再用 HMYR 重写一遍）是 PLAN 里 rebuild 那一条，不在这份
   文件的范围里。
+
+2026-12-28：裸机那一侧四样齐了
+--------------------------------------------------------------------
+
+  Yunooka 的 base/baselib_bare.cpp 从 120 行长到 163 行：read_file 与 exit 补上，
+  不再只做前两样。stage2 在 0x120000 放了一张两格的宿主函数表（base_host_init 写入
+  base_host_read_file 与 base_host_exit 两个指针），C 按 Windows x64 约定经表调回：
+  read_file 把 UTF-8 路径转成 UTF-16 后调 fs_open_path（里面的 fs_lookup / fs_load），
+  再把预读区里的字节抄进 baselib_alloc 的内存；exit 把一个码打到串口然后停机。
+  组装器 tools/baselib.mjs 把 HOST_TABLE 与四个入口写进 build/baselib.inc，C 用
+  -fno-builtin 编，产物仍是零外部符号。判据在 Yunooka 的 tools/run.mjs：base read
+  读 docs/note.txt（24 字节、头三字节 0059 0075 006E）、base miss（*n 先放 9 再要求
+  拨回 0）、base exit 7（故意 ud2 之后经 C 的 baselib_exit 调回宿主表并停机）。
+  这一层的接口是 baselib.h 里那四样（alloc、utf8_to_utf16、read_file、exit）；写文件
+  在 Yunooka 那边走的是 op_save 那一路，不属于这张接口。rebuild 那一步仍未开始。

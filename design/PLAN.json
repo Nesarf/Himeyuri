@@ -275,7 +275,7 @@
       "id": "base-lib",
       "title": "C++ 基础库：给自举那一层换一块地（用户点下的第一件中重量级东西）",
       "scope": "project",
-      "status": "open",
+      "status": "done",
       "parent": "language",
       "after": [
         "independence"
@@ -291,10 +291,12 @@
         "baselib/baselib.cpp",
         "baselib/baselib.h",
         "baselib/baselib-platform.cpp",
-        "test/baselib.test.mjs"
+        "test/baselib.test.mjs",
+        "design/BASELIB.txt",
+        "design/PLAN.json"
       ],
-      "notes": "用户 2026-11-17 的原话：「hmyr 还需要一个完整的 ynok 基础库以自建，所以可以考虑选择 C++」。那个库长在 Yunooka 那一侧（design/LAYERS.txt 与 design/NAMES.txt 两份清单，加它的 PLAN 里 system-software 那一条六件），而它现在一行都没有。hmyr 这一侧要买的是那块地：一个与 vm/hmyr.c、与 port/、与将来那个基础库共用一个世界的宿主，而不是第二份前端 —— 前端 self/ 里早就有两份了。第一步是写 design/BASELIB.txt 把宿主形状定下来，而它的依据是三条现成的取证：HOSTMIN.txt 的上界已经收紧成实测下界（NODE_V8_COVERAGE 六条路径），且它第 102-104 行写着那张十项全局八种构造的表是「用另一种语言实现 JS 语义」这条路的需求表，C 这条路绕过了它；SELFRUN.txt 第 90-92 行写 vm/hmyr.c 不实现 JS 语义，值、栈、错误都是自己的；self/vm.hmoca 八百一十六行是 HMYR 写的字节码机器，同样不经过 JS 语义。所以基础库是字节码机器的宿主：给分配、串（UTF-16 码元）、文件读写、退出，不实现闭包、异常、Map、JSON。判据已经立了：test/baselib.test.mjs 四项（含反向与第一次互相调）挂在 check-all 的 baselib 套件里，3941a23 是 C 机器经基础库读自己程序的第一次握手 —— 上面「判据尚未立」这句旧账就此作废，它立得比这句笔记还早。",
-      "state": "形状已定（design/BASELIB.txt：四样，不实现 JS 语义）。这一侧的第一块砖已在：baselib/ 一个 .cpp 六十七行加一个 .h 三十九行，判据 test/baselib.test.mjs 四项（含反向与第一次互相调），已挂进 check-all 的 baselib 套件，实测五项断言全过；3941a23 之后 C 机器经这个库读自己的程序（第一次握手）已通。而 Yunooka 那一侧 2026-12-06 也有了第一块：base/baselib_bare.cpp 一百二十行（分配与 UTF-16 串，刻意不碰文件，所以编出来零外部符号），tools/baselib.mjs 把 g++ 产的 PE/COFF 提成 .text、补三条 REL32 重定位、生成 build/baselib.inc，build.mjs 装进盘，stage2 的 run_base_test 复制到 0x100000、清 .bss 的 65552 字节、按 Windows x64 的约定调用 —— 串口上给出 base 3 0061 0062 0063。所以 notes 里「它现在一行都没有」这句旧账作废。这一条还差四样里的后两样：read_file 与 exit，它们要 stage2 开一个口（把 fs_lookup / fs_load 暴给 C），而那正是下一块砖。"
+      "notes": "用户 2026-11-17 的原话：「hmyr 还需要一个完整的 ynok 基础库以自建，所以可以考虑选择 C++」。那个库长在 Yunooka 那一侧（design/LAYERS.txt 与 design/NAMES.txt 两份清单，加它的 PLAN 里 system-software 那一条六件），而它现在一行都没有。hmyr 这一侧要买的是那块地：一个与 vm/hmyr.c、与 port/、与将来那个基础库共用一个世界的宿主，而不是第二份前端 —— 前端 self/ 里早就有两份了。第一步是写 design/BASELIB.txt 把宿主形状定下来，而它的依据是三条现成的取证：HOSTMIN.txt 的上界已经收紧成实测下界（NODE_V8_COVERAGE 六条路径），且它第 102-104 行写着那张十项全局八种构造的表是「用另一种语言实现 JS 语义」这条路的需求表，C 这条路绕过了它；SELFRUN.txt 第 90-92 行写 vm/hmyr.c 不实现 JS 语义，值、栈、错误都是自己的；self/vm.hmoca 八百一十六行是 HMYR 写的字节码机器，同样不经过 JS 语义。所以基础库是字节码机器的宿主：给分配、串（UTF-16 码元）、文件读写、退出，不实现闭包、异常、Map、JSON。判据已经立了：test/baselib.test.mjs 四项（含反向与第一次互相调）挂在 check-all 的 baselib 套件里，3941a23 是 C 机器经基础库读自己程序的第一次握手 —— 上面「判据尚未立」这句旧账就此作废，它立得比这句笔记还早。\n\n【2026-12-28 四样齐】Yunooka 的 base/baselib_bare.cpp 补上 read_file 与 exit（163 行）：stage2 在 0x120000 放宿主函数表并在 boot 时 base_host_init 写入两个指针；C 侧按 Windows x64 约定经表调回，read_file 转 UTF-16 后走 fs_open_path（fs_lookup / fs_load）并把字节抄进自己的 arena，exit 把码打到串口然后停机。组装器 tools/baselib.mjs 把 HOST_TABLE 与四个入口写进 build/baselib.inc，加 -fno-builtin，产物仍零外部符号、9 条 .bss REL32。Yunooka 的 tools/run.mjs 加三行判据（base read 24 0059 0075 006E 读 docs/note.txt；base miss *n 从 9 拨回 0；base exit 7，故意 ud2 之后经 C 调回宿主表并停机），run 全绿；Yunooka 的 langs 与 audit 13 项全过。base-lib 至此 done；rebuild 仍 blocked（还等 HMYR 在 Yunooka 里跑起来）。",
+      "state": "做完了（2026-12-28）：四样齐。HMYR 侧 baselib.h / baselib.cpp / baselib-platform.cpp 与 test/baselib.test.mjs 早已验分配、串、读文件、退出、反向与 vm 互相调；Yunooka 侧 base/baselib_bare.cpp 163 行四样齐，stage2 在 0x120000 放两格宿主表（read_file 经 fs_open_path 走 fs_lookup / fs_load，exit 打码停机），tools/run.mjs 的 base、base read、base miss、base exit 四行全绿。"
     },
     {
       "id": "rebuild",
@@ -400,12 +402,13 @@
     }
   },
   "status": {
-    "summary": "十七个目标里十二个的判据跑过并通过；两个 open（vm-self 只剩 调方法，base-lib 剩 read_file/exit 在 ynok 的 stage2 侧）；两条 blocked（rebuild 等 base-lib，host-c-java 与 LANGS 的「不迁」决定相抵）；项目级那一条是自举与成熟度本身，还在走。",
+    "summary": "十七个目标里十三个的判据跑过并通过；一个 open（vm-self 只剩 调方法 那条指令）；两条 blocked（rebuild 还等 HMYR 在 Yunooka 里跑起来与它自己构建自己；host-c-java 与 LANGS 的「不迁」决定相抵）；项目级那一条是自举与成熟度本身，还在走。",
     "asOf": "2026-12-28",
     "metrics": {
-      "goalsDone": 12,
-      "goalsOpen": 2,
-      "goalsActive": 1
+      "goalsDone": 13,
+      "goalsOpen": 1,
+      "goalsActive": 1,
+      "goalsBlocked": 2
     }
   },
   "environment": {
