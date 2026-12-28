@@ -317,7 +317,7 @@
     },
     {
       "id": "vm-self",
-      "title": "HMYR 写的字节码机接 C 那台的位置（前半已成，后半卡在速度与三样缺）",
+      "title": "HMYR 写的字节码机接 C 那台的位置（前半已成，三样缺已补，后半卡在速度与接 C 位置）",
       "scope": "stage",
       "status": "open",
       "parent": "language",
@@ -326,17 +326,21 @@
       ],
       "verifiedBy": [
         "test/bytecode.test.mjs",
-        "test/vm-boot.test.mjs"
+        "test/vm-boot.test.mjs",
+        "test/vm-run.test.mjs"
       ],
       "touches": [
         "self/vm.hmoca",
         "self/vm-files.hmoca",
         "self/vm-scalars.hmoca",
         "test/vm-boot.test.mjs",
-        "test/bytecode.test.mjs"
+        "test/bytecode.test.mjs",
+        "test/vm-run.test.mjs",
+        "design/FULLSELF.txt",
+        "design/PLAN.json"
       ],
-      "notes": "design/FULLSELF.txt 第三段的后半。前半 —— 让 HMYR 写的 VM 跑通 test/bytecode.test.mjs —— 2026-11-04 就做完了，比那一段写的时候还早：test/bytecode.test.mjs 的第二节从两台变三台，第三台正是 self/vm.hmoca，由 C 那台驮着跑，三台对同一份源码给同一个答案；test/vm-boot.test.mjs 是更重的一格（把 runtime/run.hmoks 装进它，让它读 examples/hello.hmoca、编成字节码、再跑、打出 5）。所以剩下的只有后半：接 C 那台的位置。障碍不在判据，在两件更硬的东西 —— 一是速度，自举解释器每一步比 C 贵三个数量级（C 那台约二十秒，而 bin/hmyr.mjs 在同一个客人上撞两亿步的限）；二是 self/vm.hmoca 自己声明的三样缺（调方法 那条指令、效果检查、深度上限）。前两样在 bytecode 那条路上用不到，所以不影响前半的绿；要接位置，它们就得在。栈深 128 那个数是量过的，不是拍的：1024 要 24 秒而 128 只要 2 秒，vm-hands 300 秒跑不完对 21 秒跑完。\n\n【2026-12-28 深度上限补上】self/vm.hmoca：执行 多一个 深 参数（入口 0，递归调函数 深+1），超过 500 层交回 {ok:假, 说:\"调用深度超过 500 层\"}，与 src/vm.mjs 的 深限（500）同数；跑入口带参 的两处 执行 调用补 0。test/vm-run.test.mjs 加两条判据：浅递归一百层两边同答案 100；深递归 600 层时自举 VM 报「调用深度超过 500 层」、src/vm.mjs 报 call depth exceeded（两边都拒绝）。vm-run 25 项、bytecode 23 项、plan 13 项、check-langs 32 项全过。剩下两样缺：调方法 那条指令、效果检查。\n\n【2026-12-28 效果检查补上】self/vm.hmoca：帧带上函数的 效果 表（造帧 里 效果: 函.效果）；调函数时被调者声明的效果必须都在调用者声明的效果里（realtime 跳过），缺了交回「函数 '名' 用了效果 'x'，调用方没有声明」；调内置按 内置效果 表（file / process / thread）要效果，缺了在调宿主之前拒绝；加了 含效果 与 内置效果 两个辅助函数。test/vm-run.test.mjs 加到 29 项：正向 效一（main 声明 file 调 file 函数得 7）、未声明 file 调 file 函数时自举 VM 说出来且 src/vm.mjs 也拒绝、未声明 file 调 read_text 时自举 VM 说出来。bytecode 23 项、vm-boot 7 项（自举层在自举 VM 里跑出 4294967380、hello 5）全过。",
-      "state": "前半已完成（2026-11-04 起 bytecode 的三台里就有它）；后半未开工，两个障碍已量：速度差三个数量级；三样功能缺里深度上限（500 层）与效果检查已补（2026-12-28，判据 test/vm-run.test.mjs 29 项），只剩 调方法 那条指令（自举层不产生它，要补就得先在本侧重建 区/块/持有格 的值表示）。"
+      "notes": "design/FULLSELF.txt 第三段的后半。前半 —— 让 HMYR 写的 VM 跑通 test/bytecode.test.mjs —— 2026-11-04 就做完了，比那一段写的时候还早：test/bytecode.test.mjs 的第二节从两台变三台，第三台正是 self/vm.hmoca，由 C 那台驮着跑，三台对同一份源码给同一个答案；test/vm-boot.test.mjs 是更重的一格（把 runtime/run.hmoks 装进它，让它读 examples/hello.hmoca、编成字节码、再跑、打出 5）。所以剩下的只有后半：接 C 那台的位置。障碍不在判据，在两件更硬的东西 —— 一是速度，自举解释器每一步比 C 贵三个数量级（C 那台约二十秒，而 bin/hmyr.mjs 在同一个客人上撞两亿步的限）；二是 self/vm.hmoca 自己声明的三样缺（调方法 那条指令、效果检查、深度上限）。前两样在 bytecode 那条路上用不到，所以不影响前半的绿；要接位置，它们就得在。栈深 128 那个数是量过的，不是拍的：1024 要 24 秒而 128 只要 2 秒，vm-hands 300 秒跑不完对 21 秒跑完。\n\n【2026-12-28 深度上限补上】self/vm.hmoca：执行 多一个 深 参数（入口 0，递归调函数 深+1），超过 500 层交回 {ok:假, 说:\"调用深度超过 500 层\"}，与 src/vm.mjs 的 深限（500）同数；跑入口带参 的两处 执行 调用补 0。test/vm-run.test.mjs 加两条判据：浅递归一百层两边同答案 100；深递归 600 层时自举 VM 报「调用深度超过 500 层」、src/vm.mjs 报 call depth exceeded（两边都拒绝）。vm-run 25 项、bytecode 23 项、plan 13 项、check-langs 32 项全过。剩下两样缺：调方法 那条指令、效果检查。\n\n【2026-12-28 效果检查补上】self/vm.hmoca：帧带上函数的 效果 表（造帧 里 效果: 函.效果）；调函数时被调者声明的效果必须都在调用者声明的效果里（realtime 跳过），缺了交回「函数 '名' 用了效果 'x'，调用方没有声明」；调内置按 内置效果 表（file / process / thread）要效果，缺了在调宿主之前拒绝；加了 含效果 与 内置效果 两个辅助函数。test/vm-run.test.mjs 加到 29 项：正向 效一（main 声明 file 调 file 函数得 7）、未声明 file 调 file 函数时自举 VM 说出来且 src/vm.mjs 也拒绝、未声明 file 调 read_text 时自举 VM 说出来。bytecode 23 项、vm-boot 7 项（自举层在自举 VM 里跑出 4294967380、hello 5）全过。\n\n【2026-12-28 调方法补上】self/vm.hmoca：内置的 加 arena（新区：种 区/关/下一个/活）与 owned（新持有格：kind owner/装/值/关）；新增 调区方法 按 self/eval.hmoca 的同一套索引键实现块（存/取）、持有格（放/取/有/关）、区（alloc/held/close/freeze/adopt），执行 的 号==32 按 CALLM 栈序弹主与参、调它、压结果；错误交回 {ok: 假, 说}。唯一的差额是 放 时没有从「当前帧的持有格串」摘项 —— 帧还没长那个字段，注释写明。test/vm-run.test.mjs 加两条同答案判据：法一 区 alloc/存取/held/freeze/adopt/close 期望 107（7 + 0*10 + 1*100），法二 持有格 放/有/取/关 期望 190（9*10 + 1*100 + 0*1），两边一致；vm-run 31 项、bytecode 23 项、vm-boot 7 项、plan 13 项、check-langs 32 项全过。design/FULLSELF.txt 三处旧话「调方法 空着」各补一句更新。",
+      "state": "前半已完成（2026-11-04 起 bytecode 的三台里就有它）；三样功能缺全部补齐：深度上限（500 层）、效果检查、调方法（区/块/持有格，2026-12-28，test/vm-run.test.mjs 31 项）。后半仍未接 C 那台的位置：速度差三个数量级仍是实测障碍；帧里还没有持有格串 的登记与退出关闭（调方法 的值表示与四条动作已实现，只是没有按帧回收）。"
     },
     {
       "id": "host-c-java",
@@ -402,7 +406,7 @@
     }
   },
   "status": {
-    "summary": "十七个目标里十三个的判据跑过并通过；一个 open（vm-self 只剩 调方法 那条指令）；两条 blocked（rebuild 还等 HMYR 在 Yunooka 里跑起来与它自己构建自己；host-c-java 与 LANGS 的「不迁」决定相抵）；项目级那一条是自举与成熟度本身，还在走。",
+    "summary": "十七个目标里十三个的判据跑过并通过；一个 open（vm-self 的三样缺已补齐，只剩接 C 位置与速度差）；两条 blocked（rebuild 还等 HMYR 在 Yunooka 里跑起来与它自己构建自己；host-c-java 与 LANGS 的「不迁」决定相抵）；项目级那一条是自举与成熟度本身，还在走。",
     "asOf": "2026-12-28",
     "metrics": {
       "goalsDone": 13,
