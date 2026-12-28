@@ -539,6 +539,15 @@ export const 内置表 = {
     return new 类元组([...rec.fields.keys()]);
   } },
   // 写一份文本。与最小求值器那一份同一个边界：只认 utf8。
+  delete_file: { 效果: "file", 做: (vm, a) => {
+    const 路径 = vm.成串(a[0]);
+    try { vm.cap.file.deleteFile(路径); }
+    catch (err) {
+      const 原因 = 在用脱敏() ? "" : ": " + String(err && err.message ? err.message : err);
+      return vm.坏("HMYR-內-012", "cannot delete '" + 藏路径(路径) + "'" + 原因);
+    }
+    return 1;
+  } },
   write_text: { 效果: "file", 做: (vm, a) => {
     const 路径 = vm.成串(a[0]);
     const 文 = vm.成串(a[1]);

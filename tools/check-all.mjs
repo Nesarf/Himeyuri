@@ -101,6 +101,7 @@ const SUITES = [
   ["redact", "test/redact.test.mjs", "SPEC M6 - diagnostics can keep the path out of the message and keep the code: a switch, an environment variable, and the launcher it has to survive"],
   ["redacthmyr", "test/redact-hmyr.test.mjs", "M7 - redaction written twice: src/redact.mjs and tools/redact.hmoca agree on twelve messages with both quote kinds, an unpaired quote, a number that must survive and a plain word that must not be touched"],
   ["writetext", "test/write-text.test.mjs", "SPEC 2.5 - write_text writes and reads back the same text, and an undeclared effect refuses instead of writing"],
+  ["deletefile", "test/delete-file.test.mjs", "SPEC 2.5 - delete_file removes an existing file, refuses a missing one, and needs the file effect"],
   ["codefile", "test/code-file.test.mjs", "SPEC M4 - bytecode survives a file round trip: same names, same slots, same effects, same instructions, same answer"],
   ["cvm", "test/c-vm.test.mjs", "SPEC M4 - a machine that is not JavaScript executes the same bytecode and prints the same thing (skipped when the host has no C compiler)"],
   ["baselib", "test/baselib.test.mjs", "BASELIB - the first C++ in the repository: the base library owes four things (allocation, UTF-16 strings, file read, exit) and no JavaScript semantics, and the judge proves it can go red (skipped when the host has no C++ compiler)"],

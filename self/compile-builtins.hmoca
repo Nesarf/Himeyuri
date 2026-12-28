@@ -48,6 +48,7 @@
   若 名 == "to_lower" { 返回 真 }
   若 名 == "to_upper" { 返回 真 }
   若 名 == "write_text" { 返回 真 }
+  若 名 == "delete_file" { 返回 真 }
   若 名 == "write_bytes" { 返回 真 }
   若 名 == "f64_bytes" { 返回 真 }
   若 名 == "pack_value" { 返回 真 }

@@ -448,7 +448,7 @@ const 内置名 = new Set(["abs", "arena", "argv", "chdir", "chr", "console_code
   "ord", "owned", "print", "print_err", "python_path", "read_bytes", "read_dir", "read_stdin_bytes", "read_stdin_line", "read_text",
   "record_new", "repo_path", "run_program", "slice", "sleep_ms", "split", "str", "temp_path", "term_clear",
   "term_color", "term_escape", "term_hide", "term_show", "term_size", "thr_cancel", "thr_count", "thr_join",
-  "thr_spawn", "to_int", "to_lower", "to_upper", "write_text", "write_bytes", "bytes_to_text", "f64_bytes",
+  "thr_spawn", "to_int", "to_lower", "to_upper", "write_text", "delete_file", "write_bytes", "bytes_to_text", "f64_bytes",
   "call_c", "bytes_view", "view_len", "view_get", "view_set", "fmt_number", "index_new", "index_set", "index_get", "index_has", "index_len", "index_keys",
   "pack_value", "read_line", "read_lines", "校验和", "数组", "设", "位与", "位或", "位异或", "位非", "位右移", "位加", "位循环右移", "位循环左移", "契约失败"]);
 

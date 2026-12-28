@@ -50,7 +50,7 @@ export function runEmbedded(source, granted = []) {
 export function describeHost() {
   const effectful = {
     read_text: "file", read_bytes: "file", read_dir: "file", is_dir: "file", file_exists: "file",
-    write_text: "file", write_bytes: "file", read_line: "file", read_lines: "file",
+    write_text: "file", delete_file: "file", write_bytes: "file", read_line: "file", read_lines: "file",
   };
   return {
     language: "Himeyuri",

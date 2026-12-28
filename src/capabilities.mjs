@@ -81,6 +81,9 @@ export const 本机能力 = (options = {}) => ({
     // 求值器如果自己调 Buffer，宿主依赖那一张表就多一项（test/host-deps.test.mjs 会红）。
     // 而「字怎么变成字节」正是世界那一侧的事 —— 编码表随宿主来。
     writeText: (p, s) => fs.writeFileSync(p, String(s), "utf8"),
+    // 删一份文件。与上面 remove 不同：这个把失败交出去，因为内置 delete_file
+    // 必须能说清「没删成」；remove 是收尾用的，删不掉就算了。
+    deleteFile: (p) => fs.unlinkSync(p),
     // 按行读：从字节偏移 起点 读一行，交回 {行, 下一起点}。
     //
     // 为什么是「偏移 + 交回下一处」而不是「打开一个文件句柄」：这门语言没有句柄类型，
@@ -375,7 +378,7 @@ export const 空能力 = (记下) => {
     // 一份什么都不做的能力，声明是空的：报告会说它一类都不会。
     // 这正是「拒绝优于过宣称」的那一条 —— 它不假装自己会做什么。
     声明: [],
-    file: 组("file", ["read", "exists", "write", "writeText", "writeBytes", "f64Bytes", "packValue", "readLine", "readLines", "stream", "ensureDir", "remove", "listDir", "isDir"]),
+    file: 组("file", ["read", "exists", "write", "writeText", "deleteFile", "writeBytes", "f64Bytes", "packValue", "readLine", "readLines", "stream", "ensureDir", "remove", "listDir", "isDir"]),
     process: 组("process", ["argv", "exec", "chdir", "cwd"]),
     time: 组("time", ["now", "sleep"]),
     env: 组("env", ["home", "temp", "get", "platform"]),

@@ -1,0 +1,9 @@
+// delete_file 的验收。路径从 argv 取；文件由调用方先放好。
+函数 main() -> Int 效果串(process, file) {
+  定 参 = argv()
+  定 路 = 参[1]
+  定 删 = delete_file(路)
+  若 删 != 1 { 返回 2 }
+  若 file_exists(路) { 返回 3 }
+  返回 0
+}

@@ -711,7 +711,7 @@ export function 加千分位(文, 每组) {
   return (负 ? "-" : "") + 出 + 尾;
 }
 
-const BUILTIN_EFFECTS = { read_text: "file", read_bytes: "file", read_dir: "file", is_dir: "file", write_text: "file", write_bytes: "file", read_line: "file", read_lines: "file", run_program: "process", chdir: "process", argv: "process", file_exists: "file", print_err: "process", thr_spawn: "thread", thr_cancel: "thread" };
+const BUILTIN_EFFECTS = { read_text: "file", read_bytes: "file", read_dir: "file", is_dir: "file", write_text: "file", delete_file: "file", write_bytes: "file", read_line: "file", read_lines: "file", run_program: "process", chdir: "process", argv: "process", file_exists: "file", print_err: "process", thr_spawn: "thread", thr_cancel: "thread" };
 
 /** 编码表按需读入并缓存：表是「字符 -> 字节」，从本运行时的解码器推出来的。
  *
@@ -1206,6 +1206,15 @@ const BUILTINS = {
   read_lines: (rt, args) => {
     const 路径 = String(args[0]);
     return rt.cap.file.readLines(路径);
+  },
+  delete_file: (rt, args) => {
+    const 路径 = String(args[0]);
+    try {
+      rt.cap.file.deleteFile(路径);
+      return 1;
+    } catch (err) {
+      rt.fail("HMYR-內-012", "cannot delete '" + 路径 + "': " + String(err && err.message ? err.message : err));
+    }
   },
   write_text: (rt, args) => {
     const file = String(args[0]);

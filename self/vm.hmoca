@@ -326,7 +326,7 @@
 // 一个内置要哪一组效果。查不到就是纯的。
 // 与 src/eval.mjs 的 BUILTIN_EFFECTS 同一张表 —— 少了哪一条，两台的拒绝就会对不上。
 函数 内置效果(名: String) -> String {
-  若 名 == "read_text" || 名 == "read_bytes" || 名 == "read_dir" || 名 == "is_dir" || 名 == "file_exists" || 名 == "write_text" || 名 == "write_bytes" || 名 == "read_line" || 名 == "read_lines" {
+  若 名 == "read_text" || 名 == "read_bytes" || 名 == "read_dir" || 名 == "is_dir" || 名 == "file_exists" || 名 == "write_text" || 名 == "delete_file" || 名 == "write_bytes" || 名 == "read_line" || 名 == "read_lines" {
     返回 "file"
   }
   若 名 == "argv" || 名 == "print_err" || 名 == "run_program" || 名 == "chdir" {

@@ -3907,6 +3907,16 @@ static int call_builtin(uint32_t 名off, Value *args, int nargs, Value *out) {
   }
   /* 写一串字节。字节在语言里是「0 到 255 的整数元组」——
    * 这门语言没有字节类型，而 .hmyrb 的落盘需要一个能交出字节的出口。 */
+  if (name_is(名off, "delete_file")) {
+    if (nargs != 1) { fail("HMYR-行-002", "delete_file wants one argument"); return 1; }
+    if (args[0].tag != T_STR) { fail("HMYR-行-013", "delete_file wants a path string"); return 1; }
+    char *p = utf16_to_utf8(args[0].s, args[0].slen);
+    int rc = remove(p);
+    free(p);
+    if (rc != 0) { fail("HMYR-內-012", "cannot delete that file"); return 1; }
+    *out = v_num(1);
+    return 1;
+  }
   if (name_is(名off, "write_bytes")) {
     if (nargs != 2) { fail("HMYR-行-002", "write_bytes wants two arguments"); return 1; }
     if (args[0].tag != T_STR) { fail("HMYR-行-013", "write_bytes wants a path string"); return 1; }

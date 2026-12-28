@@ -517,6 +517,16 @@ const 内置 = {
   },
   // 写一份文本。规格里有它，而这一层一直没转发 —— 库只有读的那一侧。  // 只认 utf8：别的编码要一张表，而表在 deps/encodings 下（宿主那一份用着）。
   // 说清这个边界，比悄悄按 utf8 处理要好。
+  // 删一份文件：交回 1；删不掉就给出带编号的失败，不假装成功。
+  delete_file: (rt, a) => {
+    const 路径 = rt.成串(a[0]);
+    try { rt.cap.file.deleteFile(路径); }
+    catch (err) {
+      const 原因 = 在用脱敏() ? "" : ": " + String(err && err.message ? err.message : err);
+      return rt.坏("HMYR-內-012", "cannot delete '" + 藏路径(路径) + "'" + 原因);
+    }
+    return 1;
+  },
   write_text: (rt, a) => {
     const 路径 = rt.成串(a[0]);
     const 文 = rt.成串(a[1]);
@@ -656,7 +666,7 @@ const 内置 = {
 };
 
 // 只有这四样碰世界。读文件与问文件在不在属 file，另两个通道属 process。
-const 内置效果 = { read_text: "file", read_bytes: "file", read_dir: "file", is_dir: "file", read_line: "file", read_lines: "file", write_text: "file", write_bytes: "file", file_exists: "file", argv: "process", print_err: "process", chdir: "process", run_program: "process", thr_spawn: "thread", thr_cancel: "thread" };
+const 内置效果 = { read_text: "file", read_bytes: "file", read_dir: "file", is_dir: "file", read_line: "file", read_lines: "file", write_text: "file", delete_file: "file", write_bytes: "file", file_exists: "file", argv: "process", print_err: "process", chdir: "process", run_program: "process", thr_spawn: "thread", thr_cancel: "thread" };
 
 class 尾调用 {
   constructor(decl, args, fromEffects) { this.decl = decl; this.args = args; this.fromEffects = fromEffects; }

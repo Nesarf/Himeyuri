@@ -24,7 +24,7 @@ export const 实时 = "realtime";
 
 const 阻塞内置 = new Map([
   ["read_text", "file"], ["read_bytes", "file"], ["read_dir", "file"], ["is_dir", "file"],
-  ["write_text", "file"], ["file_exists", "file"],
+  ["write_text", "file"], ["delete_file", "file"], ["file_exists", "file"],
   ["run_program", "process"], ["chdir", "process"], ["argv", "process"], ["print_err", "process"],
   ["thr_spawn", "thread"], ["thr_cancel", "thread"],
 ]);
