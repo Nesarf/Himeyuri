@@ -4,6 +4,9 @@
 // 新建」。一句话在文档里不会红，于是它只在评审时存在，而评审会忘。写成这张表的对账之后，
 // 往核心加一个文件的第一步是先在表上写一个词，而那个词要说清它属于哪一层。
 //
+// 语言总量行：2026-12-31 基础库从 C++ 换成 C 后，C++（.cpp）那一行删去，总量行由六条
+// 变五条（JS / HMYR / C / Rust / Python）；两种语言都是 C 之后，C 的件数里含 baselib/ 两份。
+//
 // 两个方向都要查，理由不同：
 //   盘上有而清单里没有   新文件没登记 —— 这条门禁的全部意义
 //   清单里有而盘上没有   清单过时 —— 一个记录过的路径不等于一个还存在的路径
@@ -90,11 +93,11 @@ for (const line of fs.readFileSync(LIST, "utf8").split("\n")) {
   const m = line.match(/^ {2,6}(JS（\.mjs）|HMYR（\.hmoca）|C\+\+（\.cpp）|C|Rust（\.rs）|Python)\s+(\d+) 个文件\s+([\d,]+) 行/);
   if (m) 表.set(m[1], { files: Number(m[2]), lines: Number(m[3].split(",").join("")) });
 }
-ok("表里六个语言各有一条总量行", 表.size === 6, [...表.keys()].join(" "));
+ok("表里五种语言各有一条总量行（C++ 那一行已随基础库换 C 删去）", 表.size === 5, [...表.keys()].join(" "));
 
 // 文件数是结构，变一个就该动表；行数每天都在动，所以给一成。两档都是刻意的：
 // 精确对行数会让每一次小改都要改文档，而文档一烦就会被改成一句「见代码」—— 那等于删了这张表。
-for (const [label, key] of Object.entries({ "JS（.mjs）": "mjs", "HMYR（.hmoca）": "hmoca", "C++（.cpp）": "cpp", "C": "c", "Rust（.rs）": "rs", "Python": "py" })) {
+for (const [label, key] of Object.entries({ "JS（.mjs）": "mjs", "HMYR（.hmoca）": "hmoca", "C": "c", "Rust（.rs）": "rs", "Python": "py" })) {
   const 表值 = 表.get(label);
   const 实 = 计.get(key) || { files: 0, lines: 0 };
   if (!表值) continue;

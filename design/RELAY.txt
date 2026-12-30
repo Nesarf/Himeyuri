@@ -216,7 +216,7 @@
   M5 的通道住在 src/embed.mjs。它与上面四条走同一条路子：出口由调用方给、
   失败早而说清；只是这里的出口换成了标准输入输出，调用方成了另一个进程。
 
-  启动，宿主起一个子进程 `node src/embed.mjs`，双方在 stdin / stdout 上走
+  启动，宿主起一个子进程 node src/embed.mjs，双方在 stdin / stdout 上走
   JSON-RPC 2.0，一行一帧。stdout 只许出帧，诊断要么走 stderr，要么在帧的
   diagnostics 里。
 

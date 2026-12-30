@@ -1,8 +1,10 @@
 基础库的宿主形状：它不需要实现 JS 语义
 ====================================================================
 
-这一份回答一个问题：用户点下的那个 C++ 基础库，长什么样。
-它不写实现，只把形状定下来 —— 形状错了，写多少行 C++ 都是错的。
+这一份回答一个问题：用户点下的那个基础库，长什么样。
+它不写实现，只把形状定下来 —— 形状错了，写多少行都是错的。
+（2026-11-17 到 2026-12-31 它用 C++ 写；2026-12-31 用户点下换成 C，编译器用 Clang，
+  形状不变，见文末补记。）
 
 证据三件，都是现成的，不是推断
 --------------------------------------------------------------------
@@ -51,19 +53,19 @@
 
   实现三件，都在 baselib/ 下：
 
-    baselib.h              四样的签名。接口一律 extern "C"，因为 vm/hmyr.c 是 C11，
-                           将来两台要互相调，边界上不能有名字装饰。
-    baselib.cpp            四样的最小实现：malloc、UTF-8 转 UTF-16、fopen 读整份、
+    baselib.h              四样的签名。接口 C 兼容（#ifdef __cplusplus 下加 extern "C"）：
+                           vm/hmyr.c 是 C11，现在基础库也是 C，边界上没有名字装饰。
+    baselib.c              四样的最小实现：malloc、UTF-8 转 UTF-16、fopen 读整份、
                            exit。转换那条走两趟（先数码元再写），而两趟共用同一个
-                           读码点函数 —— 分开写两遍的话，改坏一趟时另一趟还是旧的。
+                          读码点函数 —— 分开写两遍的话，改坏一趟时另一趟还是旧的。
                            第一代只领不还，与形状那一节的口径一致。
-    baselib-platform.cpp   第一次互相调：把「读文件」那一样装进 vm 的平台口
+    baselib-platform.c     第一次互相调：把「读文件」那一样装进 vm 的平台口
                            （vm/hmyr-port.h 的三格之一），写与错误退回桌面默认。
                            于是整台机器只有读文件那一下经过基础库。
 
   判据在 test/baselib.test.mjs，挂在 check-all 的 baselib 套件里，四项：
 
-    一、编得通（g++ -std=c++17）。
+    一、编得通（clang -std=c11；2026-12-31 之前是 g++ -std=c++17）。
     二、四样都按这一份的形状干活：分配、串（含代理对）、读文件、读不到时交回
         NULL 并把长度归零。
     三、反向：把长度 5 改成 6，这一套必须红（实测退出码 3）。一条不会红的判据
@@ -77,7 +79,7 @@
 --------------------------------------------------------------------
 
   上一版把它留着、说不拦路。现在可以说了：vm/hmyr.c 先跑，因为它已经跑在平台口
-  上，而 baselib-platform.cpp 装的正是那个口。self/vm.hmoca 那一台要等它接上 C
+    上，而 baselib-platform.c 装的正是那个口。self/vm.hmoca 那一台要等它接上 C
   那台的位置（那是 PLAN 里 vm-self 那一条），到那时这四样的需求不会变 —— 两台机器
   的宿主需求是同一批，差别只在「跑谁」那一刻显出来，而那一刻现在有了一次实测。
 
@@ -98,7 +100,8 @@
 2026-12-28：裸机那一侧四样齐了
 --------------------------------------------------------------------
 
-  Yunooka 的 base/baselib_bare.cpp 从 120 行长到 163 行：read_file 与 exit 补上，
+  Yunooka 的 base/baselib_bare.c 从 120 行长到 159 行（163 行是 2026-12-31 换 C 之前的
+  C++ 版；换 C 后删去 namespace 与 C++ 设施）：read_file 与 exit 补上，
   不再只做前两样。stage2 在 0x120000 放了一张两格的宿主函数表（base_host_init 写入
   base_host_read_file 与 base_host_exit 两个指针），C 按 Windows x64 约定经表调回：
   read_file 把 UTF-8 路径转成 UTF-16 后调 fs_open_path（里面的 fs_lookup / fs_load），
@@ -109,3 +112,25 @@
   拨回 0）、base exit 7（故意 ud2 之后经 C 的 baselib_exit 调回宿主表并停机）。
   这一层的接口是 baselib.h 里那四样（alloc、utf8_to_utf16、read_file、exit）；写文件
   在 Yunooka 那边走的是 op_save 那一路，不属于这张接口。rebuild 那一步仍未开始。
+
+2026-12-31：基础库从 C++ 换成 C，编译器换 Clang
+--------------------------------------------------------------------
+
+  用户的指示：「要换C的话，使用clang等，尽量不要使用gcc」，以及「如果没有独立clang
+  及其工具集的话就拉一个最新的」。
+
+  HMYR 这一侧：baselib/baselib.cpp → baselib.c（69 行），baselib/baselib-platform.cpp
+  → baselib-platform.c（38 行）；baselib.h 不动（它本来就 C 兼容）。test/baselib.test.mjs
+  的主程序 main.cpp → main.c，编译与链接全部换 clang（Windows 上
+  --target=x86_64-w64-windows-gnu）；判据五项全过（编得通、四样都按形状干活、
+  反向改坏后退出码 3、vm 与 baselib 链接、装了 baselib 平台的 vm 跑探针得 7）。
+  Yunooka 一侧：base/baselib_bare.c，tools/baselib.mjs 的编译器、符号与重定位处理
+  一并更新（Clang 的 COFF 重定位带符号名与 .text 内部调用；-Oz 后 .text 655 字节 /
+  2 扇区、8 条补丁）；tools/run.mjs 的 base 四行在两趟里都过（带 --hiren 重建盘，
+  整趟 exit 0）。先 -O2 的 1458 字节越过了 .text 与 .bss 之间 1 KB 的缝，经过见
+  Yunooka 的 design/STATUS.txt 同日补记。
+
+  独立 LLVM 用 winget 安装（LLVM.LLVM 23.1.7；GitHub 的 23.1.8 尚无 Windows x64 产物）。
+  查找顺序：HMYR_CC / YNOK_CC → PATH 上的 clang → ProgramFiles/LLVM；找不到就跳过
+  （判据）或报错（组装器），不回退 gcc/g++。objcopy / objdump 仍是 binutils（不是 gcc
+  编译器），因为 llvm-objcopy 对 COFF 的 -O binary 报 relocation target not found。

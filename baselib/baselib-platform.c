@@ -10,14 +10,15 @@
  * 正好是这个签名。装得上、跑得对，形状就对了；装不上，说明那份形状里有一句
  * 是错的。
  *
- * 用法：gcc -std=c11 -c -DHMYR_NO_MAIN vm/hmyr.c -o hmyr.o
- *       g++ -std=c++17 -I baselib -I vm baselib/baselib.cpp baselib/baselib-platform.cpp hmyr.o -o baselib-host
- *       baselib-host program.hmoks [arguments]
+ * 用法（2026-12-31 起两边都用 C，编译器是 Clang，不用 gcc/g++）：
+ *   clang -std=c11 -c -DHMYR_NO_MAIN vm/hmyr.c -o hmyr.o
+ *   clang -std=c11 -I baselib -I vm baselib/baselib.c baselib/baselib-platform.c hmyr.o -o baselib-host
+ *   baselib-host program.hmoks [arguments]
  */
 #include "baselib.h"
 #include "hmyr-port.h"
 
-#include <cstdio>
+#include <stdio.h>
 
 static int 读(const char *路径, uint8_t **出, size_t *长) {
   uint8_t *p = baselib_read_file(路径, 长);
@@ -28,7 +29,7 @@ static int 读(const char *路径, uint8_t **出, size_t *长) {
 
 int main(int argc, char **argv) {
   if (argc < 2) {
-    std::fprintf(stderr, "usage: baselib-host program.hmoks [arguments]\n");
+    fprintf(stderr, "usage: baselib-host program.hmoks [arguments]\n");
     return 2;
   }
   Hmyr平台 台 = { 读, NULL, NULL };

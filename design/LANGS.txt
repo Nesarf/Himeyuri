@@ -20,7 +20,7 @@
   找一个不在这一层存在的缺口。第三版把它们分开，而分开之后这一层的结论很短：
   三层都就位了。
 
-量出来的账（2026-12-03，工具实测）
+量出来的账（2026-12-03 量，2026-12-31 复核更新）
 --------------------------------------------------------------------
 
   口径写在这里，因为头一版这张表栽在口径上：它只数了六个目录，却写成「全仓库」，
@@ -31,30 +31,31 @@
   与 .git；行数是文件全文按换行切开的段数。同一条口径写在 tools/check-langs.mjs
   里，判据与本表共用它，所以两边不会各自漂。
 
-    JS（.mjs）     368 个文件   52,566 行
-      test/        242          31,311      测试脚手架
-      src/          41          10,753      宿主参考实现
-      tools/        74           9,232      工具链与发行
-      bin/self/conformance/bench/kpb/      11           1,270
+    JS（.mjs）     370 个文件   52,488 行
+      test/        243          31,182      测试脚手架
+      src/          41          10,754      宿主参考实现
+      tools/        74           9,162      工具链与发行
+      bin/self/conformance/bench/kpb/      12           1,393
 
-    HMYR（.hmoca） 106 个文件   21,398 行
-      self/         63          14,702      自举那侧
-      lib/          11           2,304
-      bench/conformance/tools/kpb/         32           4,392
+    HMYR（.hmoca） 107 个文件   21,370 行
+      self/         63          14,708      自举那侧
+      lib/          11           2,293
+      bench/conformance/tools/kpb/         33           4,369
 
-    C             28 个文件     11,449 行
-      vm/hmyr.c      1           6,843      第二台机器：字节码 VM
+    C             30 个文件     11,566 行
+      vm/hmyr.c      1           6,853      第二台机器：字节码 VM
       port/*.c       6             756      ARM 与板级移植
       caps/          9           2,510      能力面与报告：file、env、time、terminal、path、process、
-                                            unicode、thread 各组的实现与「一份能力说自己会什么」的
-                                            报告（caps.h 不计，先例同 baselib.h）
+                                             unicode、thread 各组的实现与「一份能力说自己会什么」的
+                                             报告（caps.h 不计，先例同 baselib.h）
+      baselib/       2             107      基础库的宿主侧两份 .c（baselib.c、baselib-platform.c）：
+                                              四样接口；裸机那一份在 Yunooka 的 base/baselib_bare.c
       test/         12           1,340      夹具：端口探针、能力面探针、字节装载探针、三条入口探针
-                                            （壳、资源、组件共用一个出口）、报告探针，以及各组
-                                            判据的探针
+                                             （壳、资源、组件共用一个出口）、报告探针，以及各组
+                                             判据的探针
 
-    C++（.cpp）      2 个文件      104 行
-      baselib/       2             104     基础库（形状见 design/BASELIB.txt；
-                                            baselib.h 那三十九行接口按 .h 不计的先例不算）
+    （C++（.cpp）那一行在 2026-12-31 随基础库换成 C 删去：两份 baselib 记入上面的 C 段；
+      第 196 行以下的「已定：C++」是 2026-11-17 到这一天的历史，改由末尾的补记接续。）
 
     Rust（.rs）     13 个文件     13,933 行    批 1 迁走的三件（rust/bits/、rust/units/、
                                                rust/owned-state/），加宿主运行时（rust/hmyr-host/：
@@ -85,7 +86,7 @@
 
     Python         4 个文件        747 行     deps/ 的窗口探测与图像
 
-    HMYR 自己写的代码（21,138 行）仍是 C 那份（11,449 行）的一点八倍以上，而 JS 那五万里
+    HMYR 自己写的代码（21,370 行）仍是 C 那份（11,566 行）的一点八倍以上，而 JS 那五万里
     真正属于「这门语言的核心语义」的是一万零六百三十六行。而这台工程的重心不在
     JavaScript 里，它在 test/ 里；test/ 却不是重心。
 
@@ -193,7 +194,7 @@
   清单里有而盘上没有是「清单过时」，两向都红。所以往核心语义里加一行 JS，
   代价是先在这张表上写一个词，而那个词要说清它属于哪一层。
 
-已定：C++（用户 2026-11-17 点下）
+已定：C++（用户 2026-11-17 点下；2026-12-31 改为 C，见末尾补记）
 --------------------------------------------------------------------
 
   决定的理由不在四个候选的内部比较里，而在它上面那条链上。用户的原话是：
@@ -352,7 +353,7 @@
 
   三条主张，两条已经落到判据上，第三条被移出了这一份的范围：
 
-    ・台数的账：成了。套件 langs（tools/check-langs.mjs）读第二节四行总量与
+    ・台数的账：成了。套件 langs（tools/check-langs.mjs）读第二节五行总量与
       盘上对账 —— 文件数精确、行数给一成、三条主张用不等式。
     ・门禁那一条：成了。同一个套件读第九节那张表，与 src/ 实际文件两向对账，
       并查 core 的批号（每一份 core 都有批、批号连续不空、tool 不带批）。
@@ -389,11 +390,12 @@
 
   五个语言各自的地，按现有证据分，不按偏好分：
 
-    ・C —— vm/hmyr.c（6,780 行，字节码机器）与 baselib 的四样接口（alloc、
-      utf8_to_utf16、read_file、exit）。这块地已经在，并且已经能跑自举层
+    ・C —— vm/hmyr.c（6,853 行，字节码机器）与 baselib 的四样接口（alloc、
+      utf8_to_utf16、read_file、exit；2026-12-31 起基础库也改用 C）。这块地已经在，并且已经能跑自举层
       （design/BOARD.txt 第 713 行）。它是另外四个语言的共同底座，不是候选。
     ・C++ —— 基础库那一块地，2026-11-17 已点（这一份第 153 到 168 行）。理由
-      是 ynok 要自建，而自建要先有一个在裸机上跑得起来的基础库。
+      是 ynok 要自建，而自建要先有一个在裸机上跑得起来的基础库。2026-12-31 用户点下
+      把这块地改回 C，并用 Clang 编译（见末尾补记）；这一条从此只作历史。
     ・Rust —— KID 那侧已经证明过这条路：decoders 二十余个识别器的 Rust 版本
       在跑，与 JS 版逐字段对过，并且替代了它们。所以在 HMYR 这一侧，Rust 的
       地是新写的那部分宿主口（capabilities 的六组），而不是重写一遍词法与语法。
@@ -442,7 +444,8 @@
 
     hmyr     这一份。三台机器对同一份输入给同一个答案；判据是源码级的。
     Yunooka  D:\Yunooka\design\LANGS.txt。三层都就位，中重量级那一格的第一件
-             是给自举用的 C++ 基础库；判据是行为级的（一百五十九条串口输出）。
+             是给自举用的 C 基础库（2026-12-31 起；先前是 C++）；判据是行为级的
+             （串口输出）。
     Hiren    D:\Hiou Rengo\design\LANGS.txt。规格层，自己不选语言；十五行样例
              是「这里能写程序」的证据，不算实现。
     KID      D:\kohane-index-desuno\design\LANGS.txt。一台核心 ＋ 两份实现 ＋
@@ -457,3 +460,43 @@
   六份的结论句子不同，而它们各自防的是同一个错：把某一层的行数当成那一层的
   进展。这一份第一节那句「使用率会指向错的行动」，在 KID 那里换了一个形状 ——
   那边是「占比会指向重写判据」。同一个病，两种形状。
+
+2026-12-31 补记：基础库从 C++ 换成 C，编译器换 Clang
+--------------------------------------------------------------------
+
+  用户这一天的原话是「要换C的话，使用clang等，尽量不要使用gcc」，并且在发现本机
+  没有独立 Clang 时补了一句「如果没有独立clang及其工具集的话就拉一个最新的」。
+  所以这一条有两个决定：语言从 C++ 换成 C；基础库这一线的编译与链接都改用 Clang，
+  不回退 gcc/g++。
+
+  盘上改了这些：
+
+    ・HMYR 侧：baselib/baselib.cpp → baselib/baselib.c（69 行），
+      baselib/baselib-platform.cpp → baselib/baselib-platform.c（38 行）；
+      接口头 baselib.h 不动（本来就带 #ifdef __cplusplus 的 extern "C"，C 下直接可用）。
+      test/baselib.test.mjs 的主程序 main.cpp → main.c，编译与链接全部换成 clang
+      （Windows 上取 --target=x86_64-w64-windows-gnu，用的是那套 C 运行库与头；
+      不调用 gcc/g++ 驱动）。判据五项全过（含反向与 vm 的第一次互相调）。
+    ・Yunooka 侧：base/baselib_bare.cpp → base/baselib_bare.c（159 行）；tools/baselib.mjs
+      改用 Clang 编译，不再调用 g++。Clang 把重定位目标写成符号名而不是 g++ 的 .bss
+      段名，所以重定位补丁改成按「目标所在段的基址 + 段内符号值」算，.text 内部的调用
+      也补；终版用 -Oz，.text 655 字节 / 2 扇区、补 8 条（先 -O2 的 1458 字节 / 13 条
+      放不进 .text 与 .bss 之间的 1 KB 缝，经过记在 Yunooka 的 design/STATUS.txt；
+      旧 g++ 产物是 .bss 段名的 9 条，同一公式兼容）。objcopy / objdump 仍是 binutils（不是 gcc 编译器）：
+      独立 LLVM 的 llvm-objcopy 对 COFF 的 -O binary 报 relocation target not found
+      （实测），所以这两样没有换成 llvm-objcopy / llvm-objdump。
+    ・本文件：第二节的 C++ 总量行删去，C 变为 30 个文件 11,566 行（含 baselib/ 两份
+      107 行）；JS 与 HMYR 的数字随盘上复核到 370 / 52,488 与 107 / 21,370；
+      tools/check-langs.mjs 的总量行判据由六种语言改为五种，C++ 那一项不再单列。
+
+  编译器从哪儿来：本机原先只有 Android NDK 自带的 clang（19.0.1；不是独立工具链）。
+  按用户要求用 winget 装了独立 LLVM（LLVM.LLVM 23.1.7；GitHub 上更新的 23.1.8 还没有
+  Windows x64 产物，23.1.7 是当前可用的最新 Windows x64 版本）。查找顺序写在两边的
+  脚本里：环境变量 HMYR_CC / YNOK_CC → PATH 上的 clang → ProgramFiles/LLVM（独立安装的
+  默认位置）；另把 ProgramFiles/LLVM/bin 加进了用户 PATH，新开的终端可以直接敲 clang。
+  找不到 Clang 时两边的判据都跳过（基础库的「借不到前提不算红」），组装器则直接报错，
+  不回退 gcc/g++。
+
+  边界：这一次换的是「基础库这一线」的语言与编译器；HMYR 里其它原本调用 gcc 的地方
+  （tools/check-all.mjs 的共用 C 机器编译、gen-pack-seed 等）没有动，仍按原样走。
+  vm/hmyr.c 与 HMYR 其它 C 本来就在 C 这一格，也没有改。

@@ -1,14 +1,16 @@
 /* 基础库的最小实现。四样都在，每一行都与 design/BASELIB.txt 的形状对得上。
- * 这是第一块砖：让判据有一个可以跑的东西，而不是一份只在纸上的接口。 */
+ * 这是第一块砖：让判据有一个可以跑的东西，而不是一份只在纸上的接口。
+ *
+ * 2026-12-31 起用 C 写（2026-11-17 到这一天是 C++），编译器是 Clang。
+ * 宿主侧只用到 malloc / fopen / exit；裸机那一侧见 Yunooka 的 base/baselib_bare.c。 */
 
 #include "baselib.h"
 
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <stdio.h>
+#include <stdlib.h>
 
 void *baselib_alloc(size_t bytes) {
-  return std::malloc(bytes ? bytes : 1);
+  return malloc(bytes ? bytes : 1);
 }
 
 /* 转换分两趟：第一趟数码元，第二趟写。两趟读法必须一字不差，所以读码点那一小段
@@ -50,18 +52,18 @@ uint16_t *baselib_utf8_to_utf16(const char *s, size_t *units) {
 }
 
 uint8_t *baselib_read_file(const char *path, size_t *n) {
-  FILE *f = std::fopen(path, "rb");
+  FILE *f = fopen(path, "rb");
   if (!f) { if (n) *n = 0; return NULL; }
-  if (std::fseek(f, 0, SEEK_END) != 0) { std::fclose(f); if (n) *n = 0; return NULL; }
-  long len = std::ftell(f);
-  std::fseek(f, 0, SEEK_SET);
+  if (fseek(f, 0, SEEK_END) != 0) { fclose(f); if (n) *n = 0; return NULL; }
+  long len = ftell(f);
+  fseek(f, 0, SEEK_SET);
   uint8_t *buf = (uint8_t *)baselib_alloc(len > 0 ? (size_t)len : 1);
-  size_t got = std::fread(buf, 1, len > 0 ? (size_t)len : 1, f);
-  std::fclose(f);
+  size_t got = fread(buf, 1, len > 0 ? (size_t)len : 1, f);
+  fclose(f);
   if (n) *n = got;
   return buf;
 }
 
 void baselib_exit(int code) {
-  std::exit(code);
+  exit(code);
 }
