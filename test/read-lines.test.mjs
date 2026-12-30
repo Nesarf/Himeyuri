@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -94,9 +94,9 @@ console.log("二、在真正的程序里按行读（两台机器）");
     const 跑 = spawnSync(process.execPath, [path.join(ROOT, "tools/run-bytecode.mjs"), 码路], { encoding: "utf8" });
     ok("JS 那台数出 3 行", String(跑.stdout || "").startsWith("3 3 beta"), JSON.stringify(String(跑.stdout || "").slice(0, 60)));
     // C 那台
-    const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+    const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
     if (!有gcc) {
-      console.log("  跳过 2 项：这台机器上没有 gcc");
+      console.log("  跳过 2 项：这台机器上没有 clang");
     } else {
       const exe = path.join(临, "vm.exe");
       const c = 编C机器(exe);

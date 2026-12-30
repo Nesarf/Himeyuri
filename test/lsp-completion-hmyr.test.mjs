@@ -11,7 +11,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { 临时目录, 临时mkdtempSync, 临时文件 } from "./scratch.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -65,11 +65,11 @@ const 拆应答 = (buf) => {
 };
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 if (!有编译器) {
-  console.log("  跳过  这台机器上没有 gcc —— 自举那一边跑不起来");
+  console.log("  跳过  这台机器上没有 clang —— 自举那一边跑不起来");
   process.exit(0);
 }
 

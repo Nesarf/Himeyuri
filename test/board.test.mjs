@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -23,10 +23,10 @@ const ok = (label, condition, detail = "") => {
 const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-board-"));
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 if (!有编译器) {
-  console.log("  跳过  这台机器上没有 gcc —— 板子那一路的自检不运行");
+  console.log("  跳过  这台机器上没有 clang —— 板子那一路的自检不运行");
   console.log("");
   console.log("0 passed, 0 failed");
   fs.rmSync(临, { recursive: true, force: true });
@@ -38,7 +38,7 @@ const exe = path.join(临, "board-check.exe");
   // -DHMYR_LIB 去掉 hmyr.c 里的 main（板子上不该有它，这里也一样）；
   // 去掉 main 之后那几个启动器函数没有调用者，所以关掉那条警告 ——
   // 它们不是死代码，只是在这一种编译形态下用不到。
-  const r = spawnSync("gcc", [
+  const r = spawnSync(CC, [...CC_ARGS, 
     "-std=c11", "-O3", "-Wall", "-Wno-unused-function", ...平台参数(),
     "-DHMYR_LIB", "-o", exe,
     path.join(ROOT, "port/board-check.c"),

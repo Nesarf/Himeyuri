@@ -4,22 +4,22 @@
 // （分配、串、文件、退出 —— 不实现 JS 语义），这一份就照着那个形状量。每一条
 // 断言都对应 BASELIB.txt 里的一句，不是随手写的例子。
 //
-// 编译用 Clang（2026-12-31 起基础库从 C++ 换成 C，编译器也从 gcc/g++ 换成 clang）：
-// 先找 HMYR_CC，再找 PATH 上的 clang，最后看 ProgramFiles/LLVM（独立 LLVM 的默认
-// 安装处）。Windows 上 target 取 x86_64-w64-windows-gnu，用的是那套 C 运行库与头；
-// 它只是被链接的库，不调用 gcc/g++ 编译器。没有 clang 时整套跳过（借不到前提不算红）。
+// 编译用 Clang（2026-12-31 起基础库从 C++ 换成 C，编译器也从 gcc/g++ 换成 clang）；
+// 用 src/cc.mjs 的 CC / CC_ARGS（查找顺序：HMYR_CC_BIN → PATH 的 clang →
+// ProgramFiles/LLVM；Windows 上 target 为 x86_64-w64-windows-gnu，只是链接的 C 运行库，
+// 不调用 gcc/g++ 驱动）。没有 clang 时整套跳过（借不到前提不算红）。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 import { loadUnit } from "../src/loader.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "baselib-"));
-const TARGET = process.platform === "win32" ? ["--target=x86_64-w64-windows-gnu"] : [];
 
 let passed = 0, failed = 0;
 const ok = (label, condition, detail = "") => {
@@ -27,29 +27,7 @@ const ok = (label, condition, detail = "") => {
   else { failed++; console.log("  不通过  " + label + (detail ? "  " + detail : "")); }
 };
 
-function 找clang() {
-  const 候选 = [];
-  if (process.env.HMYR_CC) 候选.push(process.env.HMYR_CC);
-  候选.push("clang");
-  const 程序目录 = process.env.ProgramFiles || process.env["ProgramFiles(x86)"];
-  if (process.platform === "win32" && 程序目录) {
-    候选.push(path.join(程序目录, "LLVM", "bin", "clang.exe"));
-  }
-  for (const 命令 of 候选) {
-    let r = null;
-    try {
-      r = spawnSync(命令, [...TARGET, "--version"], { encoding: "utf8" });
-    } catch {
-      r = null;
-    }
-    if (r && r.status === 0) return 命令;
-  }
-  return null;
-}
-
-const CLANG = 找clang();
-
-if (!CLANG) {
+if (!有C编译器()) {
   console.log("  跳过 4 项：这台机器上没有 clang —— 基础库那一套不运行");
 } else {
   const 主源 = path.join(TMP, "main.c");
@@ -84,8 +62,8 @@ if (!CLANG) {
     "",
   ].join("\n"), "utf8");
 
-  const 编 = (主) => spawnSync(CLANG,
-    [...TARGET, "-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "baselib"), "-o", exe,
+  const 编 = (主) => spawnSync(CC,
+    [...CC_ARGS, "-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "baselib"), "-o", exe,
       path.join(ROOT, "baselib", "baselib.c"), 主],
     { encoding: "utf8" });
 
@@ -131,10 +109,10 @@ if (!CLANG) {
       // vm 不带 main 编成目标文件，baselib 两个 .c 用 clang 编并链接它 ——
       // 边界在这里第一次被真的用到：C 那台调 baselib_read_file，而两边都是 C。
       const o = path.join(TMP, "hmyr.o");
-      const 编c = spawnSync(CLANG, [...TARGET, "-std=c11", "-O2", "-DHMYR_NO_MAIN", "-c",
+      const 编c = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O2", "-DHMYR_NO_MAIN", "-c",
         path.join(ROOT, "vm/hmyr.c"), "-o", o], { encoding: "utf8" });
       const exe2 = path.join(TMP, "baselib-host");
-      const 编cp = spawnSync(CLANG, [...TARGET, "-std=c11", "-O2",
+      const 编cp = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O2",
         "-I", path.join(ROOT, "baselib"), "-I", path.join(ROOT, "vm"),
         path.join(ROOT, "baselib", "baselib.c"),
         path.join(ROOT, "baselib", "baselib-platform.c"),

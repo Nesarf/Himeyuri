@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { loadUnit } from "../src/loader.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
-import { 编C机器 } from "../src/cc.mjs";
+import { 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-tier-"));
@@ -30,7 +30,7 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 // 逐次翻倍的字符串：翻 17 次之后是 10 * 2^17 = 1,310,720 字符 —— 按 UTF-16 算
@@ -50,7 +50,7 @@ const 源 = `函数 main() -> Int {
 `;
 
 if (!有编译器) {
-  console.log("  跳过全部：这台机器上没有 gcc —— 分级运行时那一套不运行");
+  console.log("  跳过全部：这台机器上没有 clang —— 分级运行时那一套不运行");
 } else {
   const exe = path.join(TMP, "hmyr");
   const c = 编C机器(exe);

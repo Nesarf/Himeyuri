@@ -18,7 +18,7 @@ import { 最小运行 } from "../src/minimal-eval.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 读程序, 写程序 } from "../src/code-file.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -191,9 +191,9 @@ console.log("十一、C 那台：契约已经在字节码里，所以它只差�
   // 这一节要说的道理很短：C 那台执行的是**已经编好的字节码**，而契约检查是编译器
   // 编进去的。所以它不需要自己的契约实现，只需要认「契约失败」这个名字。
   // 判据因此不是「它自己也查一遍」，而是「同一份字节在它那里给出同一个答案与同一句话」。
-  const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+  const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
   if (!有gcc) {
-    console.log("  跳过 5 项：这台机器上没有 gcc");
+    console.log("  跳过 5 项：这台机器上没有 clang");
   } else {
     const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-contract-c-"));
     const exe = path.join(临, "hmyr.exe");

@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "sources-"));
@@ -29,7 +30,7 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有gcc = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 // 行尾的 \r 要剥掉：Windows 上 printf("\n") 落成 CRLF，不剥的话每一样都「看起来一样而对不上」。
@@ -51,17 +52,16 @@ const 源码 = 'fn main() -> Int {\n  print("从字节来")\n  print(chr(10))\n 
 const 期望出口 = Buffer.from("从字节来\n", "utf8").toString("hex");
 
 if (!有gcc) {
-  console.log("  跳过全部：这台机器上没有 gcc —— 三条入口那一条不运行");
+  console.log("  跳过全部：这台机器上没有 clang —— 三条入口那一条不运行");
 } else {
   console.log("一、编得通");
   const 目标 = path.join(TMP, "probe-sources");
-  const 编 = spawnSync("gcc",
-    ["-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "vm"), "-DHMYR_NO_MAIN",
+  const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "vm"), "-DHMYR_NO_MAIN",
       path.join(ROOT, "vm", "hmyr.c"),
       path.join(ROOT, "test", "probe-sources.c"),
       "-o", 目标, "-lm"],
     { encoding: "utf8", timeout: 120000 });
-  ok("gcc -std=c11 编得通（hmyr.c 带 -DHMYR_NO_MAIN，加 probe-sources.c）",
+  ok("clang -std=c11 编得通（hmyr.c 带 -DHMYR_NO_MAIN，加 probe-sources.c）",
     !编.error && 编.status === 0,
     String(编.error || 编.stderr || "").slice(0, 600));
 

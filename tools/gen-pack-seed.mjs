@@ -7,14 +7,14 @@
 //
 // 用法：node tools/gen-pack-seed.mjs
 //
-// 它要一个能跑的 hmyr：自己编一个（gcc），因为它自己不依赖「上一次生成的 .h」——
+// 它要一个能跑的 hmyr：自己编一个（clang），因为它自己不依赖「上一次生成的 .h」——
 // 编出来的 exe 用内置种子跑 self/embed.hmyr，而那正是「种子换新之后重生成自己」。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const 种子 = path.join(ROOT, "bootstrap/pack.hmtn");
@@ -40,7 +40,7 @@ if (!fs.existsSync(种子)) { console.error("没有种子：" + 种子); process
 
 const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-seedgen-"));
 const exe = path.join(临, "hmyr.exe");
-const 编 = spawnSync("gcc", ["-std=c11", "-O3", ...平台参数(), "-o", exe,
+const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", ...平台参数(), "-o", exe,
   path.join(ROOT, "vm/hmyr.c"), "-lm"], { encoding: "utf8" });
 if (编.status !== 0) { console.error("exe 编不出来：\n" + String(编.stderr).slice(0, 400)); process.exit(1); }
 

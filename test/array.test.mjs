@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -81,10 +81,10 @@ console.log("三、设 拒绝元组");
 console.log("四、C 那台也认：同一份程序给出同一个答案");
 {
   const 有编译器 = (() => {
-    try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+    try { return 有C编译器(); } catch { return false; }
   })();
   if (!有编译器) {
-    console.log("  跳过 4 项：这台机器上没有 gcc");
+    console.log("  跳过 4 项：这台机器上没有 clang");
   } else {
     const exe = path.join(临, "hmyr-array.exe");
     const c = 编C机器(exe);

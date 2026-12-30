@@ -9,7 +9,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { loadUnit } from "../src/loader.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -30,12 +30,12 @@ ok("辅助函数不叫 主（会和 manifest 撞名）", !/(?:fn|函数) 主\(/.
 ok("打包 声明了 file 效果", /(?:fn|函数) 打包\([^)]*\) (?:effects|效果串)\(file/.test(文));
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 console.log("二、真打一个包（design/），再自己读回来");
 if (!有编译器) {
-  console.log("  跳过 17 项：这台机器上没有 gcc");
+  console.log("  跳过 17 项：这台机器上没有 clang");
 } else {
   const 临 = fs.mkdtempSync(path.join(ROOT, ".tmp-package-"));
   const exe = path.join(临, "hmyr.exe");

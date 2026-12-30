@@ -48,7 +48,7 @@ if (程序册.length === 0) {
 const exe = 找C机器();
 if (!exe) {
   console.error("找不到桌面上的 C 机器。先编一份：");
-  console.error('  gcc -std=c11 -O2 -w -o port/build/host-hmyr.exe vm/hmyr.c -lm');
+  console.error('  clang --target=x86_64-w64-windows-gnu -std=c11 -O2 -w -o port/build/host-hmyr.exe vm/hmyr.c -lm');
   process.exit(2);
 }
 

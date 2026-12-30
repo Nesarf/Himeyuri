@@ -22,7 +22,7 @@ import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 虚拟机 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -32,10 +32,10 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 if (!有编译器) {
-  console.log("  跳过  这台机器上没有 gcc —— 线程的两台对照不运行");
+  console.log("  跳过  这台机器上没有 clang —— 线程的两台对照不运行");
   console.log("");
   console.log("0 passed, 0 failed");
   process.exit(0);

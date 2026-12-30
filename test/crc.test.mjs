@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { loadUnit, runUnit } from "../src/loader.mjs";
 import { 跑字节码 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -70,12 +70,12 @@ console.log("二、字节码机器");
 }
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 console.log("三、C 那一台");
 if (!有编译器) {
-  console.log("  跳过 5 项：这台机器上没有 gcc");
+  console.log("  跳过 5 项：这台机器上没有 clang");
 } else {
   const exe = path.join(临, "hmyr.exe");
   const g = 编C机器(exe);

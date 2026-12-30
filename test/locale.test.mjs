@@ -11,7 +11,7 @@ import { loadUnit, runUnit } from "../src/loader.mjs";
 import { lex } from "../src/lexer.mjs";
 import { parse } from "../src/parser.mjs";
 import { Runtime } from "../src/eval.mjs";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -150,11 +150,11 @@ console.log("fmt_number：按档案格式化，而四台一致");
     JSON.stringify([丙行, 甲行.slice(0, 丙行.length)]));
 
   const 有gcc = (() => {
-    try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+    try { return 有C编译器(); } catch { return false; }
   })();
   if (有gcc) {
     const exe = path.join(临, "hmyr-c.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     if (编.status === 0) {
       const 码 = path.join(临, "f.hmoks");
@@ -168,7 +168,7 @@ console.log("fmt_number：按档案格式化，而四台一致");
       }
     }
   } else {
-    console.log("  跳过  这台机器上没有 gcc —— 第四台不验");
+    console.log("  跳过  这台机器上没有 clang —— 第四台不验");
   }
   fs.rmSync(临, { recursive: true, force: true });
 }

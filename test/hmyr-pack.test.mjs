@@ -13,7 +13,7 @@ import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序, 读程序 } from "../src/code-file.mjs";
 import { 虚拟机 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -36,7 +36,7 @@ const 拍平 = (块堆) => {
 };
 
 // 这个套件里三件事都得成立：C 编得出来、packer 交得出字节、两位打包者一致。
-const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
 const 程序册 = [
   ["直接返回一个数", "fn main() -> Int {\n  return 7\n}\n"],
   ["两个函数与一次调用", "fn 加(a: Int, b: Int) -> Int {\n  return a + b\n}\nfn main() -> Int {\n  return 加(20, 22)\n}\n"],
@@ -88,7 +88,7 @@ console.log("二、编译出来的东西跑得动（字节相同之外，还要�
 console.log("三、C 那台也交得出同一份字节");
 {
   if (!有gcc) {
-    console.log("  跳过 4 项：这台机器上没有 gcc");
+    console.log("  跳过 4 项：这台机器上没有 clang");
   } else {
     const exe = path.join(临, "vm.exe");
     const c = 编C机器(exe);
@@ -122,7 +122,7 @@ console.log("四、自举的固定点：HMYR 编出来的编译器，重编自�
   // 两者的区别是要紧的：与 JS 相同还要对齐合并规则（同名函数谁赢之类的约定），
   // 而「自己重编自己不变」是自举真正需要的那一条 —— 有了它，种子之后就不再需要 src/。
   if (!有gcc) {
-    console.log("  跳过  这台机器上没有 gcc");
+    console.log("  跳过  这台机器上没有 clang");
   } else if (!process.env.HMYR_HEAVY) {
     // 这一节要把 self/ 六份编两遍，也就撞上编译器那处平方级的指令累积
     // （见 design/COMPILER.txt）：一跑就是几吉字节。默认不跑。

@@ -5,7 +5,7 @@
 //
 //   一、放 / 取 / 有 的基本流程
 //   二、放两次被拒（HMYR-碼-005）、取空的被拒（HMYR-碼-006）、关之后再放被拒（HMYR-碼-005）
-//   三、四台同一段：默认、--host-eval、--compile、C（有 gcc 时）
+//   三、四台同一段：默认、--host-eval、--compile、C（有 clang 时）
 //   四、它不是形式化的所有权类型 —— 编译期不检查转移，只有运行期看着
 //
 // 第三条最重要：与区一样，一台机器的判词不够，四台都一样才算「这条路修好了」。
@@ -14,7 +14,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const 具 = path.join(ROOT, "bin", "hmyr.mjs");
@@ -124,12 +124,12 @@ console.log("三、四台同一段");
   ok("--compile 同一段", 丙.status === 0 && JSON.stringify(丙行) === JSON.stringify(甲行.slice(0, 丙行.length)),
     JSON.stringify([丙行, 甲行.slice(0, 丙行.length)]));
 
-  const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+  const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
   if (!有gcc) {
-    console.log("  跳过 2 项：这台机器上没有 gcc —— C 那台那一侧不验");
+    console.log("  跳过 2 项：这台机器上没有 clang —— C 那台那一侧不验");
   } else {
     const exe = path.join(临, "hmyr-c.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     ok("C 那台编得出来", 编.status === 0, String(编.stderr || "").slice(0, 160));
     if (编.status === 0) {

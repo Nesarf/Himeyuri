@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -84,7 +85,7 @@ const SUITES = [
   ["minimaleval", "test/minimal-eval.test.mjs", "SPEC M6 - a second evaluator written to that table alone: same answers, same codes, and it still refuses what is outside it"],
   ["capabilitieslayer", "test/capabilities-layer.test.mjs", "SPEC M6 - the capability kernel: six groups, one static rule about node: imports, and a swapped implementation that changes nothing"],
   ["hostdeps", "test/host-deps.test.mjs", "SPEC M6 - what the executor asks of the host language itself: ten globals, eight constructs, and no Promise"],
-  ["bytecode", "test/bytecode.test.mjs", "SPEC M6 - the same programmes through a flat instruction stream: it compiles, and three execution models answer alike on six real paths - the minimal evaluator, the JS bytecode machine, and the VM written in Himeyuri itself (the third needs gcc and steps aside when there is none)"],
+  ["bytecode", "test/bytecode.test.mjs", "SPEC M6 - the same programmes through a flat instruction stream: it compiles, and three execution models answer alike on six real paths - the minimal evaluator, the JS bytecode machine, and the VM written in Himeyuri itself (the third needs clang and steps aside when there is none)"],
   ["scalars", "test/scalars.test.mjs", "SPEC M6 - what the scalars mean today: doubles, UTF-16 code units, and the three overloads of addition"],
   ["numbers", "test/numbers.test.mjs", "SPEC M6 - one place defines what a number means: 57 answers across three execution paths, and the bit pattern underneath"],
   ["bitsrust", "test/bits-rust.test.mjs", "MIGRATION batch 1, first file: the bit-pattern pair now lives in Rust (rust/bits, compiled to wasm) and src/bits.mjs is the shell. Answers are compared bit for bit against the host DataView; a reverse check shows an un-folded signed i64 would be wrong; cargo rebuilds the wasm when the toolchain is present"],
@@ -138,7 +139,7 @@ const SUITES = [
   ["socket", "test/socket.test.mjs", "SPEC 6 - the fourth use of a replaceable outlet: print goes into a socket, which is opened only when it is asked for"],
   ["modulerev", "test/module-rev.test.mjs", "SPEC 6 - module version negotiation: the highest revision both sides support, refused when there is no intersection"],
   ["size", "test/size-audit.test.mjs", "SPEC 7 - what the repository weighs, told apart from what can be regenerated, with a ceiling on the first"],
-  ["seed", "test/bootstrap-seed.test.mjs", "SPEC M4 - gcc plus the committed seed rebuild the seed itself: after that, no JavaScript is needed to build this"],
+  ["seed", "test/bootstrap-seed.test.mjs", "SPEC M4 - clang plus the committed seed rebuild the seed itself: after that, no JavaScript is needed to build this"],
   ["selfframes", "test/self-frames.test.mjs", "SPEC M6 - one level of recursion costs about eleven host frames, and why the cheap fix was refused"],
   ["tailcall", "test/tail-call.test.mjs", "SPEC M6 - tail calls: tail recursion reaches any depth, and nothing else about the language changes"],
   ["launcher", "test/launcher.test.mjs", "SPEC M7 - node bin/hmyr.mjs: the target program goes through the bootstrap, not the host language layer"],
@@ -349,7 +350,7 @@ const 串行 = new Set([
   "manifest", "package", "distro", "release",
   "hostdeps", "text",
 ]);
-// 并行数：八路。这台是 12 核 16 GB，八路留四核给系统与 gcc 的子进程，
+// 并行数：八路。这台是 12 核 16 GB，八路留四核给系统与 clang 的子进程，
 // 同时把内存峰值压在 8 × 768 MB 的名义上限之内。
 // 原来写死四路，等于让八核闲着，而全量的墙钟由最慢那一套决定。
 //
@@ -464,10 +465,10 @@ const 缺席 = [];
 
 // ---- 全量之前：先编一份 C 机器，让每个套件复制它 ----
 //
-// 五十七处套件各自 spawn 一次 gcc 编同一个 vm/hmyr.c，一次全量在上面花三百多秒 CPU。
+// 五十七处套件各自 spawn 一次 clang 编同一个 vm/hmyr.c，一次全量在上面花三百多秒 CPU。
 // 前两次尝试都在「复用」上失败，根因在第三次找到：spawnSync 在 Windows 上走 PATHEXT，
 // 只认 .exe，所以「只有无后缀的 hmyr」时报 ENOENT —— 而 copyFileSync 只造出无后缀那份
-// （design/CHECKING.txt 第十九笔）。src/cc.mjs 的 编C机器 现在照 gcc 的样子补一份 .exe。
+// （design/CHECKING.txt 第十九笔）。src/cc.mjs 的 编C机器 现在照 clang 的样子补一份 .exe。
 //
 // 这里编一份，把路径放进 HMYR_EXE，子进程继承环境 —— 共享的只有「一个只读路径、
 // 一个写者」，没有并发写缓存。编不出来就不设这个变量：各套件退回自己编。
@@ -482,7 +483,7 @@ const 缺席 = [];
     const 档 = process.env.HMYR_CC === "-O2" ? "-O2" : "-O3";
     const 旗 = ["-std=c11", 档, "-Wall",
       ...(process.platform === "win32" ? ["-Wl,--stack,67108864"] : ["-pthread"]), "-lm"];
-    const r = spawnSync("gcc", [...旗, "-o", 共用, 源路], { encoding: "utf8" });
+    const r = spawnSync(CC, [...CC_ARGS, ...旗, "-o", 共用, 源路], { encoding: "utf8" });
     if (r.status === 0) process.env.HMYR_EXE = 共用;
     else console.log("（共用 C 机器没编出来，各套件各自编：" + String(r.stderr).slice(0, 120) + "）\n");
   } catch { /* 编不出来就各自编 */ }
@@ -492,7 +493,7 @@ const 跑一套 = (script) => new Promise((resolve) => {
   /* 每个工人的堆上限。2026-11-01 从写死的 768 改成可配置，缺省 512。
    *
    * 为什么：八路 × 768 MB 就是 6 GB 的名义上限，而每套件内部还会起子进程
-   * （cvm 编 gcc、launcher 反复起 bin/hmyr.mjs），16 GB 的机器很容易被吃满 ——
+   * （cvm 编 clang、launcher 反复起 bin/hmyr.mjs），16 GB 的机器很容易被吃满 ——
    * 那是「内存持续爆满」的一半来源，另一半是子进程本身。
    * 512 仍然容得下全库最重的那几套；真撞上就 HMYR_HEAP_MB 调回去。 */
   const 堆 = Number(process.env.HMYR_HEAP_MB) > 0 ? Number(process.env.HMYR_HEAP_MB) : 512;

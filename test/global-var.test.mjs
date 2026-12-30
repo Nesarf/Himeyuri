@@ -3,7 +3,7 @@
 // 三条判据：
 //   一、读写都成立 —— 两次调用把模块级的计数推到 2，而四台机器都这么说。
 //   二、const 不能重绑 —— 写它给一条说得清的错，不是静默改掉。
-//   三、四台同一段 —— 默认、--host-eval、--compile，以及有 gcc 时的 C 那台。
+//   三、四台同一段 —— 默认、--host-eval、--compile，以及有 clang 时的 C 那台。
 //
 // 自举层那一台最值得说：它的环境是纯传递的（函数体里改的那一层，函数一返回就没了），
 // 所以可写的模块级名字住在一块共享的索引里，而 const 仍住环境。这一条写在
@@ -13,7 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const 具 = path.join(ROOT, "bin", "hmyr.mjs");
@@ -82,14 +82,14 @@ console.log("三、--host-eval 与 --compile 同一段");
     JSON.stringify([丙行, 甲行.slice(0, 丙行.length)]));
 }
 
-console.log("四、C 那台（要 gcc 编一次）");
+console.log("四、C 那台（要 clang 编一次）");
 {
-  const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+  const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
   if (!有gcc) {
-    console.log("  跳过 3 项：这台机器上没有 gcc —— C 那台那一侧不验");
+    console.log("  跳过 3 项：这台机器上没有 clang —— C 那台那一侧不验");
   } else {
     const exe = path.join(临, "hmyr-c.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     ok("C 那台编得出来", 编.status === 0, String(编.stderr || "").slice(0, 160));
     const p = 投(计数程序, "丁.hmoca");

@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { loadUnit } from "../src/loader.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -23,7 +23,7 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 console.log("一、调度器的源码读得动");
@@ -50,7 +50,7 @@ console.log("二、全量清单在仓库里，而且是从 check-all 导出来�
 
 console.log("三、它真的调度得动：跑三个快套件");
 if (!有编译器) {
-  console.log("  跳过 5 项：这台机器上没有 gcc —— 调度器跑不起来");
+  console.log("  跳过 5 项：这台机器上没有 clang —— 调度器跑不起来");
 } else {
   const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-check-"));
   const exe = path.join(临, "hmyr.exe");

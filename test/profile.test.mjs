@@ -17,7 +17,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { 档位, 档预设, 档步限 } from "../tools/file-kind-reference.mjs";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const 具 = path.join(ROOT, "bin", "hmyr.mjs");
@@ -84,12 +84,12 @@ console.log("五、C 那台也按档位：同一份内容，两个名字，两�
 {
   // 这一节要编一次 C 那台（二十来秒）。值当：两档不能被只有一侧认 ——
   // 那样「同一份内容的两档入口」在另一台上就成了两个空名字。
-  const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+  const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
   if (!有gcc) {
-    console.log("  跳过 3 项：这台机器上没有 gcc —— C 那台那一侧不验");
+    console.log("  跳过 3 项：这台机器上没有 clang —— C 那台那一侧不验");
   } else {
     const exe = path.join(临, "hmyr.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     ok("C 那台编得出来", 编.status === 0, String(编.stderr).slice(0, 160));
     const 源 = "fn main() -> Int {\n  print(\"C 那台两档一样\" + chr(10))\n  return 0\n}\n";

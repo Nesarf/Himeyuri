@@ -25,7 +25,7 @@ import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 跑字节码 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -57,11 +57,11 @@ const 跑步器 = 编("conformance/vm-run.hmoca");
 ok("conformance/vm-run.hmoca 编得动", !!跑步器, "");
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 if (!有编译器) {
-  console.log("  跳过  这台机器上没有 gcc");
+  console.log("  跳过  这台机器上没有 clang");
 } else if (跑步器) {
   const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-vmrun-"));
   const exe = path.join(临, "hmyr");

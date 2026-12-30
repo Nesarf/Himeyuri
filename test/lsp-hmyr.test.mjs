@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { loadUnit } from "../src/loader.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -34,12 +34,12 @@ const 程序 = 合并程序(份簇, 份簇[份簇.length - 1]);
 ok("它把前端与 JSON 库都带了进来", 程序.函数族.size > 60, String(程序.函数族.size));
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 console.log("二、握手：initialize / shutdown / exit");
 if (!有编译器) {
-  console.log("  跳过 16 项：这台机器上没有 gcc");
+  console.log("  跳过 16 项：这台机器上没有 clang");
 } else {
   const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-lsp-"));
   const exe = path.join(临, "hmyr.exe");

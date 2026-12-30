@@ -12,7 +12,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -36,12 +36,12 @@ console.log("一、内置种子的头文件在，而且它就是那份种子");
 }
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 console.log("二、编译到一个没有 bootstrap/ 的目录里");
 if (!有编译器) {
-  console.log("  跳过 10 项：这台机器上没有 gcc");
+  console.log("  跳过 10 项：这台机器上没有 clang");
 } else {
   const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-self-"));
   const exe = path.join(临, "hmyr.exe");

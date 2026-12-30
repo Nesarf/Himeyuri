@@ -19,7 +19,7 @@ import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 虚拟机 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -54,14 +54,14 @@ console.log("一、同一个程序的两个名字，宿主那侧都读得进");
 
 // 下面几节要 C 那台：扩展名分派在它那里是真的判定，宿主那侧不判名字。
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 if (!有编译器) {
-  console.log("  跳过 6 项：这台机器上没有 gcc —— C 那台那几节不运行");
+  console.log("  跳过 6 项：这台机器上没有 clang —— C 那台那几节不运行");
 } else {
   const exe = path.join(临, "hmyr.exe");
   {
-    const r = spawnSync("gcc", ["-std=c11", "-O3", "-Wall", ...平台参数(), "-o", exe,
+    const r = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-Wall", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm/hmyr.c"), "-lm"], { encoding: "utf8" });
     ok("vm/hmyr.c 编得出来", r.status === 0, String(r.stderr).slice(0, 200));
   }

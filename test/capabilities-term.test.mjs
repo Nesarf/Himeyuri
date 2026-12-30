@@ -24,7 +24,7 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有gcc = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 const 解 = (文) => {
@@ -44,12 +44,11 @@ const 能力 = 本机能力();
 const t = 能力.terminal;
 
 if (!有gcc) {
-  console.log("  跳过全部：这台机器上没有 gcc —— C 侧 terminal 能力那一套不运行");
+  console.log("  跳过全部：这台机器上没有 clang —— C 侧 terminal 能力那一套不运行");
 } else {
   const 编 = (宏 = []) => {
     const 目标 = path.join(TMP, 宏.length ? "probe-term-bad" : "probe-term");
-    const 果 = spawnSync("gcc",
-      ["-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "caps"), ...宏,
+    const 果 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "caps"), ...宏,
         path.join(ROOT, "caps", "caps-term.c"),
         path.join(ROOT, "test", "probe-term.c"),
         "-o", 目标],
@@ -61,6 +60,7 @@ if (!有gcc) {
   const JS脚本 = path.join(TMP, "js-term-input.mjs");
   fs.writeFileSync(JS脚本, `
 import { 本机能力 } from ${JSON.stringify(pathToFileURL(path.join(ROOT, "src", "capabilities.mjs")).href)};
+import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 const t = 本机能力().terminal;
 const out = [];
 out.push("tty=" + (t.isTTY() ? 1 : 0));
@@ -75,7 +75,7 @@ process.stdout.write(out.join("\\n") + "\\n");
 
   console.log("一、编得通");
   const 正常 = 编();
-  ok("gcc -std=c11 编得通（caps-term.c + probe-term.c）",
+  ok("clang -std=c11 编得通（caps-term.c + probe-term.c）",
     正常.果.status === 0,
     String(正常.果.stderr).slice(0, 400));
 

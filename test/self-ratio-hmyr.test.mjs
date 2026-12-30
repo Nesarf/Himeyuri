@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -21,10 +21,10 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 if (!有编译器) {
-  console.log("  跳过  这台机器上没有 gcc —— 自举比例的对照不运行");
+  console.log("  跳过  这台机器上没有 clang —— 自举比例的对照不运行");
   console.log("");
   console.log("0 passed, 0 failed");
   process.exit(0);
@@ -32,7 +32,7 @@ if (!有编译器) {
 
 const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-ratio-"));
 const exe = path.join(临, "hmyr.exe");
-const 编 = spawnSync("gcc", ["-std=c11", "-O3", "-Wall", ...平台参数(), "-o", exe,
+const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-Wall", ...平台参数(), "-o", exe,
   path.join(ROOT, "vm/hmyr.c"), "-lm"], { encoding: "utf8" });
 ok("vm/hmyr.c 编得出来", 编.status === 0, String(编.stderr).slice(0, 200));
 if (!fs.existsSync(exe)) {

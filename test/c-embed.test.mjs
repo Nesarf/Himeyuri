@@ -11,6 +11,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { 临时目录, 临时mkdtempSync } from "./scratch.mjs";
+import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -24,16 +25,16 @@ const ok = (label, condition, detail = "") => {
 // 于是这一套连第一行都没跑出来，报的是零输出。
 const 临 = 临时mkdtempSync("hmyr-cembed-");
 const 有gcc = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 console.log("一、一个 C 程序调到 HMYR");
 {
   if (!有gcc) {
-    console.log("  跳过 6 项：这台机器上没有 gcc —— 嵌入那一侧不验");
+    console.log("  跳过 6 项：这台机器上没有 clang —— 嵌入那一侧不验");
   } else {
     const exe = path.join(临, "c-embed.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", "-w", "-DHMYR_NO_MAIN", "-I", path.join(ROOT, "vm"),
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-w", "-DHMYR_NO_MAIN", "-I", path.join(ROOT, "vm"),
       "-o", exe, path.join(ROOT, "test", "c-embed.c"), path.join(ROOT, "vm", "hmyr.c"), "-lm"],
       { encoding: "utf8" });
     ok("库模式编得出来", 编.status === 0, String(编.stderr || "").slice(0, 200));

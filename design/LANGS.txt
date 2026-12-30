@@ -500,3 +500,28 @@
   边界：这一次换的是「基础库这一线」的语言与编译器；HMYR 里其它原本调用 gcc 的地方
   （tools/check-all.mjs 的共用 C 机器编译、gen-pack-seed 等）没有动，仍按原样走。
   vm/hmyr.c 与 HMYR 其它 C 本来就在 C 这一格，也没有改。
+
+2026-12-31 补记：宿主 C 编译器全换 clang
+--------------------------------------------------------------------
+
+  接上一条的边界：这一天把宿主侧剩下的 gcc 调用也全部换成了 clang。
+  src/cc.mjs 导出 CC、CC_ARGS、有C编译器：HMYR_CC_BIN → PATH 上的 clang →
+  ProgramFiles/LLVM/bin/clang.exe；Windows 上带 --target=x86_64-w64-windows-gnu；
+  找不到时判据跳过（借不到前提不算红），不回退 gcc。HMYR_CC 仍是优化档位
+  （-O2 / -O3），路径另取 HMYR_CC_BIN，两者不混。
+
+  test/、tools/、bench/ 下 66 个 .mjs 文件里的 spawnSync("gcc", …) 改为
+  spawnSync(CC, [...CC_ARGS, …])，探测 gcc --version 的那一句改为 有C编译器()。
+  check-all 的共用 C 机器与编C机器 也走 CC；编C机器 用 clang 23.1.7 编出带
+  windres 图标的 exe，试编状态 0。baselib 测试、check-all 描述与 heap-census
+  的提示文字同步改成 clang。arm 交叉工具链的 arm-none-eabi-gcc / armclang 保留：
+  那是另一套目标，不是宿主 gcc。
+
+  验证：test/baselib.test.mjs 5 项全过、tools/check-langs.mjs 28 项全过、
+  tools/check-docs.mjs 0 处渲染记号；node tools/check-all.mjs（HMYR_MEM_LIMIT=0）
+  跑完全表，9 套红：bootstrap(2)、independence(4)、readme(1)、seedgap(1)、
+  selfbridge(2)、selfvmcompile(1)、selfmap(1)、suitelist(2)、arm(1)。前七套在
+  HEAD（7d19608）的临时 worktree 上原样复跑，同样的红；arm 红在 make 调
+  mkdir -p 的 Windows 命令行上；selfvmcompile 红在自举产物 74641 字节对提交的
+  种子 74594 字节，而 seedgap 在 HEAD 上已报「1 个内置种子不认识」。这九套与
+  换编译器无关，是提交前就有的旧红。

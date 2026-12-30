@@ -9,7 +9,7 @@
 // 所以它进来之后，这一节量的东西也跟着变：不只是「换掉了模型」，
 // 而是「这门语言自己写的一台机器，与另外三台对同一份源码同答案」。
 // 2026-12-28：再加一列 —— Rust 宿主（rust/hmyr-cli，读 JS 编译器写出的自举层 .hmyrb）。
-// 前三台用不到 gcc；第四台要；第五台要 cargo，没有就各自退回（标签写实际台数）。
+// 前三台用不到 clang；第四台要；第五台要 cargo，没有就各自退回（标签写实际台数）。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +21,7 @@ import { 跑字节码 } from "../src/vm.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -96,7 +96,7 @@ console.log("二、六条真实路径：各台执行路径给同一个答案");
   // 自举层那一份字节码这里现编，不读 runtime/run.hmoks：现编与上面那个 层 一定
   // 同源，而仓库里那一份是别人跑的产物，可能过期 —— 一个过期的基准比没有更难查。
   const 有编译器 = (() => {
-    try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+    try { return 有C编译器(); } catch { return false; }
   })();
   let 第四台 = null, 第四台的临 = null;
   if (有编译器) {

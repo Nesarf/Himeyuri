@@ -16,7 +16,7 @@ import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 虚拟机, 类元组, 类记录 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -29,10 +29,10 @@ const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-cvm-"));
 
 // 一、有没有编译器
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 if (!有编译器) {
-  console.log("  跳过  这台机器上没有 gcc —— C 版虚拟机这一套不运行");
+  console.log("  跳过  这台机器上没有 clang —— C 版虚拟机这一套不运行");
   console.log("");
   console.log("0 passed, 0 failed");
   fs.rmSync(临, { recursive: true, force: true });
@@ -50,7 +50,7 @@ if (!有编译器) {
 const 栈参数 = 平台参数();
 const exe = path.join(临, "hmyr-vm.exe");
 {
-  const r = spawnSync("gcc", ["-std=c11", "-O3", "-Wall", ...栈参数, "-o", exe, path.join(ROOT, "vm/hmyr.c"), "-lm"], { encoding: "utf8" });
+  const r = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-Wall", ...栈参数, "-o", exe, path.join(ROOT, "vm/hmyr.c"), "-lm"], { encoding: "utf8" });
   ok("vm/hmyr.c 编得出来", r.status === 0, String(r.stderr).slice(0, 200));
   ok("而且没有警告", String(r.stderr).trim() === "", String(r.stderr).slice(0, 200));
 }

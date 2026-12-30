@@ -11,6 +11,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { 本机能力 } from "../src/capabilities.mjs";
+import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "caps-proc-"));
@@ -22,7 +23,7 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有gcc = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 const 解 = (文) => {
@@ -41,12 +42,11 @@ const hex = (s) => (Buffer.isBuffer(s) ? s : Buffer.from(String(s), "utf8")).toS
 const 能力 = 本机能力();
 
 if (!有gcc) {
-  console.log("  跳过全部：这台机器上没有 gcc —— C 侧 process 能力那一套不运行");
+  console.log("  跳过全部：这台机器上没有 clang —— C 侧 process 能力那一套不运行");
 } else {
   const 编 = (宏 = []) => {
     const 目标 = path.join(TMP, 宏.length ? "probe-proc-bad" : "probe-proc");
-    const 果 = spawnSync("gcc",
-      ["-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "caps"), ...宏,
+    const 果 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "caps"), ...宏,
         path.join(ROOT, "caps", "caps-proc.c"),
         path.join(ROOT, "test", "probe-proc.c"),
         "-o", 目标],
@@ -56,7 +56,7 @@ if (!有gcc) {
 
   console.log("一、编得通");
   const 正常 = 编();
-  ok("gcc -std=c11 编得通（caps-proc.c + probe-proc.c）",
+  ok("clang -std=c11 编得通（caps-proc.c + probe-proc.c）",
     正常.果.status === 0,
     String(正常.果.stderr).slice(0, 400));
 

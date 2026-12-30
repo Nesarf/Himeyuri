@@ -17,7 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const 具 = path.join(ROOT, "bin", "hmyr.mjs");
@@ -192,16 +192,16 @@ console.log("六、字节码那台也跑得动（--compile），与解释那台�
     JSON.stringify([编行, 释行.slice(0, 编行.length)]));
 }
 
-console.log("七、C 那台也认得区（要 gcc 编一次）");
+console.log("七、C 那台也认得区（要 clang 编一次）");
 {
   // C 那台的启动器给源码时先用内置种子编，再跑 —— 所以这一节走的是「种子 → 字节码 → 机器」整条链。
   // 它比的是与字节码机逐行相同：那两台跑的是同一份字节码，分派却各写了一份。
-  const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+  const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
   if (!有gcc) {
-    console.log("  跳过 3 项：这台机器上没有 gcc —— C 那台那一侧不验");
+    console.log("  跳过 3 项：这台机器上没有 clang —— C 那台那一侧不验");
   } else {
     const exe = path.join(临, "hmyr-c.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     ok("C 那台编得出来", 编.status === 0, String(编.stderr || "").slice(0, 160));
 

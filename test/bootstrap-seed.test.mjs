@@ -9,14 +9,14 @@
 // 一条要承认的事：种子第一次是从哪来的。它由「借一次 JS 编出 A，再用 A 编出 B」得到，
 // 而那一步只发生过一次，记录在 design/COMPILER.txt。此后不需要 src/。
 //
-// 验收里没有一次 node 调用 —— 只有 gcc 与 hmyr 那台机器。这条路走通，
+// 验收里没有一次 node 调用 —— 只有 clang 与 hmyr 那台机器。这条路走通，
 // 「不依赖 src/」就不是一句愿望。
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -41,11 +41,11 @@ console.log("一、种子在仓库里，而且它是一份能跑的东西");
   }
 }
 
-console.log("二、gcc 加上种子，重建出种子自己（这条路里没有 node）");
+console.log("二、clang 加上种子，重建出种子自己（这条路里没有 node）");
 {
-  const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+  const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
   if (!有gcc) {
-    console.log("  跳过 5 项：这台机器上没有 gcc");
+    console.log("  跳过 5 项：这台机器上没有 clang");
   } else if (!process.env.HMYR_HEAVY) {
     // 分批之后从九千兆降到三千六百兆（pack.hmoca 现在一份一份编），但仍不轻。
     console.log("  跳过 5 项：重建种子这一格约三点七吉字节：设 HMYR_HEAVY=1 才跑");
@@ -85,9 +85,9 @@ console.log("二、gcc 加上种子，重建出种子自己（这条路里没有
 
 console.log("三、种子跑得动真实程序（它不只是能重建自己）");
 {
-  const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+  const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
   if (!有gcc || !fs.existsSync(种子路)) {
-    console.log("  跳过 2 项：没有 gcc 或没有种子");
+    console.log("  跳过 2 项：没有 clang 或没有种子");
   } else if (!process.env.HMYR_HEAVY) {
     // 这一节编的是 eval 与 run 那条链，单份 eval.hmoca 就有五百三十八行，
     // 一份一份编仍会超过四吉的上限（实测撞过）。

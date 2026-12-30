@@ -18,7 +18,7 @@ import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 虚拟机, 类元组, 类记录 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -125,9 +125,9 @@ console.log("二、HMYR 编译器编出来的字节码也能由 C 那台机器�
     const 码路 = path.join(临, "by-hmyr.hmoks");
     fs.writeFileSync(码路, 写程序(a.程序));
     // C 那台若这台机器上没有，就明说跳过 —— 那不是这门语言的问题。
-    const 有gcc = (() => { try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; } })();
+    const 有gcc = (() => { try { return 有C编译器(); } catch { return false; } })();
     if (!有gcc) {
-      console.log("  跳过 3 项：这台机器上没有 gcc");
+      console.log("  跳过 3 项：这台机器上没有 clang");
     } else {
       const exe = path.join(临, "vm.exe");
       const c = 编C机器(exe);

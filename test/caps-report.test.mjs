@@ -23,6 +23,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { 类表 } from "../src/capabilities.mjs";
+import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "caps-report-"));
@@ -34,7 +35,7 @@ const ok = (label, condition, detail = "") => {
 };
 
 const 有gcc = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 // 行尾的 \r 要剥掉：Windows 上 printf("\n") 落成 CRLF，不剥的话每一样都「看起来一样而对不上」。
@@ -59,18 +60,17 @@ const 取表 = (答, 前缀, 栏) => {
 };
 
 if (!有gcc) {
-  console.log("  跳过全部：这台机器上没有 gcc —— 能力报告那一条不运行");
+  console.log("  跳过全部：这台机器上没有 clang —— 能力报告那一条不运行");
 } else {
   console.log("一、编得通");
   const 目标 = path.join(TMP, "probe-report");
-  const 编 = spawnSync("gcc",
-    ["-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "caps"),
+  const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O2", "-Wall", "-I", path.join(ROOT, "caps"),
       path.join(ROOT, "test", "probe-report.c"),
       path.join(ROOT, "caps", "caps-report.c"),
       path.join(ROOT, "caps", "caps-file.c"),
       "-o", 目标],
     { encoding: "utf8", timeout: 120000 });
-  ok("gcc -std=c11 编得通（三份 C，加 -I caps）",
+  ok("clang -std=c11 编得通（三份 C，加 -I caps）",
     !编.error && 编.status === 0,
     String(编.error || 编.stderr || "").slice(0, 600));
 

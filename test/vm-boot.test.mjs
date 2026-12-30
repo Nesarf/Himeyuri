@@ -24,7 +24,7 @@ import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 跑字节码 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
-import { 平台参数, 编C机器 } from "../src/cc.mjs";
+import { 平台参数, 编C机器, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -50,11 +50,11 @@ const 自举 = path.join(ROOT, "runtime/run.hmoks");
 ok("runtime/run.hmoks 在仓库里（它是被别人改自举层时重新生成的）", fs.existsSync(自举), 自举);
 
 const 有编译器 = (() => {
-  try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+  try { return 有C编译器(); } catch { return false; }
 })();
 
 if (!有编译器) {
-  console.log("  跳过  这台机器上没有 gcc");
+  console.log("  跳过  这台机器上没有 clang");
 } else if (探针) {
   const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-vmboot-"));
   const exe = path.join(临, "hmyr");

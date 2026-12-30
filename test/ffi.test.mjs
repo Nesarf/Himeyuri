@@ -19,7 +19,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const 具 = path.join(ROOT, "bin", "hmyr.mjs");
@@ -111,13 +111,13 @@ console.log("四、C 那台一致");
 {
   // 这一台要现编：它是唯一不经过 JS 的那条路。编不出来就跳过，并说明跳过了什么。
   const 有gcc = (() => {
-    try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+    try { return 有C编译器(); } catch { return false; }
   })();
   if (!有gcc) {
-    console.log("  跳过 3 项：这台机器上没有 gcc —— 第四台不验");
+    console.log("  跳过 3 项：这台机器上没有 clang —— 第四台不验");
   } else {
     const exe = path.join(临, "hmyr-ffi.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     ok("C 那台编得出来", 编.status === 0, String(编.stderr || "").slice(0, 160));
     if (编.status === 0) {
@@ -168,10 +168,10 @@ console.log("五、可写窗口：写进窗口，源也跟着变");
 
   const exe2 = path.join(临, "hmyr-ffi2.exe");
   const 有gcc = (() => {
-    try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+    try { return 有C编译器(); } catch { return false; }
   })();
   if (有gcc) {
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", "-w", ...平台参数(), "-o", exe2,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-w", ...平台参数(), "-o", exe2,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     if (编.status === 0) {
       const 码 = path.join(临, "可.hmoks");
@@ -185,7 +185,7 @@ console.log("五、可写窗口：写进窗口，源也跟着变");
       }
     }
   } else {
-    console.log("  跳过  这台机器上没有 gcc —— 第四台不验");
+    console.log("  跳过  这台机器上没有 clang —— 第四台不验");
   }
 }
 
@@ -225,17 +225,17 @@ console.log("六、call_c 的三条失败");
   // call_c 只在 C 那台上存在（design/ABI.txt 第四节），所以这三条要跑那条路。
   // 三条各自撞一处：库打不开、符号找不到、参数类型这一版传不了。
   const 有gcc二 = (() => {
-    try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+    try { return 有C编译器(); } catch { return false; }
   })();
   if (!有gcc二) {
-    console.log("  跳过 7 项：这台机器上没有 gcc —— call_c 的失败路径不验");
+    console.log("  跳过 7 项：这台机器上没有 clang —— call_c 的失败路径不验");
   } else {
     // 用一个自己的子目录：同一个临时目录里编第二个 exe 会撞上「输出文件打不开」
     // （第一个刚跑过还没放手），2026-11-02 实测 —— 而换一个目录就好了。
     const 子 = path.join(临, "call");
     try { fs.mkdirSync(子, { recursive: true }); } catch { /* 已经有了就用 */ }
     const exe = path.join(子, "hmyr-call.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     if (编.status !== 0) console.log("  跳过  call_c 那台这一次没编出来：" + String(编.stderr || "").slice(0, 100));
     if (编.status === 0) {
@@ -272,7 +272,7 @@ console.log("六、call_c 的三条失败");
       ok("字符串参数：strlen(\"abc\") 得三", String(戊.stdout || "").trim() === "3",
          String(戊.stdout || "") + " / " + String(戊.stderr || "").slice(0, 120));
       // 掺在一起的形状要一个自己的函数：系统库里没有「(int, const char*) 得 int」
-      // 这样一粒。所以在这里编一份 .so/.dll —— 用的还是同一个 gcc 与同一份平台参数，
+// 这样一粒。所以在这里编一份 .so/.dll —— 用的还是同一个 clang 与同一份平台参数，
       // 与 vm/hmyr.c 那台共一条路。2026-11-03 加的：这一版之前只认「一个字符串」，
       // 数与串掺在一起报 HMYR-器-015。
       const 库源 = path.join(子, "fixtures.c");
@@ -293,7 +293,7 @@ console.log("六、call_c 的三条失败");
       // 路径里的反斜杠要先换成正斜杠：它要进 HMYR 的字符串字面量，而那个词法不认
       // \f 这种转义（2026-11-03 在 Windows 上踩到，报的是「子集不含这种转义」）。
       const 库出 = path.join(子, process.platform === "win32" ? "fixtures.dll" : "fixtures.so").replace(/\\/g, "/");
-      const 编库 = spawnSync("gcc", ["-std=c11", "-O3", "-w", "-shared", ...平台参数(), "-o", 库出, 库源], { encoding: "utf8" });
+      const 编库 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-w", "-shared", ...平台参数(), "-o", 库出, 库源], { encoding: "utf8" });
       if (编库.status !== 0) {
         console.log("  跳过 2 项：判据用的共用库没编出来：" + String(编库.stderr || "").slice(0, 120));
       } else {

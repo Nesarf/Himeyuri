@@ -18,7 +18,7 @@ import { 切 } from "../src/subset-lex.mjs";
 import { 子集解 } from "../src/subset-parse.mjs";
 import { 实时检查 } from "../src/realtime-check.mjs";
 import { loadUnit } from "../src/loader.mjs";
-import { 平台参数 } from "../src/cc.mjs";
+import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const 临 = fs.mkdtempSync(path.join(os.tmpdir(), "hmyr-realtime-"));
@@ -203,13 +203,13 @@ console.log("七、C 那台：分配真的少了（堆账是判据）");
   // 判据是「低于二十万字节」。实测值约十二万，而**从堆上取槽之前是一百一十三万**。
   // 这个数不是精确的承诺，是一条回归防线：谁把槽数组搬回堆上，它立刻会红。
   const 有gcc = (() => {
-    try { return spawnSync("gcc", ["--version"], { encoding: "utf8" }).status === 0; } catch { return false; }
+    try { return 有C编译器(); } catch { return false; }
   })();
   if (!有gcc) {
-    console.log("  跳过 4 项：这台机器上没有 gcc —— 堆账那一侧不验");
+    console.log("  跳过 4 项：这台机器上没有 clang —— 堆账那一侧不验");
   } else {
     const exe = path.join(临, "hmyr-rt.exe");
-    const 编 = spawnSync("gcc", ["-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
+    const 编 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O3", "-w", ...平台参数(), "-o", exe,
       path.join(ROOT, "vm", "hmyr.c"), "-lm"], { encoding: "utf8" });
     ok("C 那台编得出来", 编.status === 0, String(编.stderr || "").slice(0, 160));
 
