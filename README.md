@@ -49,7 +49,7 @@ bin/hmyr.mjs    启动器
 tools/          工具：产物编译、静态检查、基准
 conformance/    错误码表（108 个）与人话对照 · 符合性用例
 test/           243 个套件
-bench/          基准：解压 · 压缩 · 实时回调
+bench/          基准：解压 · 压缩 · 实时回调 · 自举 VM
 examples/       示例
 probes/         当时的诊断探针（不跑，只编得动）
 design/         56 份设计稿
@@ -73,6 +73,7 @@ node bin/hmyr.mjs --check examples/hello.hmoca    # 只读入与编译，不执�
 node tools/check-all.mjs                        # 全部套件
 node tools/check-all.mjs --only owned,ffi       # 只跑几套
 node bench/realtime.mjs --runs 5                # 实时回调的标尺
+node bench/vm-self.mjs                          # 自举 VM 的墙钟与步数
 ```
 
 整个仓库是一堆源码，跑起来只需要 Node 与（可选的）一个 C 编译器。
