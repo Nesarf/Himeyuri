@@ -131,6 +131,7 @@ function 走块(语句批, 状态, 报, 签名表) {
         continue;
       }
       处理方法调用(句.value, 状态, 报);
+      降级调用实参(句.value, 状态, 签名表);
       状态.delete(句.name);
       continue;
     }
@@ -148,16 +149,7 @@ function 走块(语句批, 状态, 报, 签名表) {
     // 回到调用者这边还以为它是空的，于是把一次合法的取判成了 HMYR-碼-006。
     // borrow 保持：那个词的意思就是「只借不改」，信它。
     if (调 && 调.kind === "调用" && 调.callee && 调.callee.kind === "名" && 签名表.has(调.callee.name)) {
-      const 参数册 = 签名表.get(调.callee.name) || [];
-      const 实参批 = 调.args || [];
-      for (let i = 0; i < 实参批.length; i++) {
-        const 形 = 参数册[i];
-        const 实 = 实参批[i];
-        if (!实 || 实.kind !== "名" || !状态.has(实.name)) continue;
-        const 传法 = 形 ? 形.passing : null;
-        if (传法 === "own") 状态.set(实.name, 移);
-        else if (传法 !== "borrow") 状态.delete(实.name);
-      }
+      降级调用实参(调, 状态, 签名表);
       continue;
     }
 
@@ -193,6 +185,25 @@ function 走块(语句批, 状态, 报, 签名表) {
     for (const 名 of 句子里提到的名字(句)) 状态.delete(名);
   }
   return 状态;
+}
+
+// 调用一个已知函数时，实参里的持有格按传法降级：own 标成「已移出」，borrow 保持，
+// 普通参数降级（被调者可能往里面放东西，静态这一层看不见）。
+//
+// 语句与 let 绑定共用这一条。原先只有语句那一路做了，于是 `let 完 = f(格)` 之后
+// 还把 格 当空，下面一次 取 被误报成 is empty here（2026-12-31 撞到）。
+function 降级调用实参(调, 状态, 签名表) {
+  if (!调 || 调.kind !== "调用" || !调.callee || 调.callee.kind !== "名" || !签名表.has(调.callee.name)) return;
+  const 参数册 = 签名表.get(调.callee.name) || [];
+  const 实参批 = 调.args || [];
+  for (let i = 0; i < 实参批.length; i++) {
+    const 形 = 参数册[i];
+    const 实 = 实参批[i];
+    if (!实 || 实.kind !== "名" || !状态.has(实.name)) continue;
+    const 传法 = 形 ? 形.passing : null;
+    if (传法 === "own") 状态.set(实.name, 移);
+    else if (传法 !== "borrow") 状态.delete(实.name);
+  }
 }
 
 // 一条语句里出现的所有标识符名。用它把状态降级，判据粗一点没关系 ——
