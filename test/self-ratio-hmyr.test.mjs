@@ -62,7 +62,10 @@ const 甲 = 解析(宿主.stdout);
 
 const 乙跑 = spawnSync(exe, ["tools/self-ratio.hmoca"], {
   cwd: ROOT, encoding: "utf8", timeout: 900000,
-  env: { ...process.env, HMYR_STEPS: "2000000000" },
+  // 2027-01-02：默认 10 MB 的墙在 pack.hmoca 多 37 行（合并函数族）之后撞了
+  // （"past its memory limit: 10 MB allocated"）。这一套检验的是行数统计两边相同，
+  // 不检验内存墙 —— 与 bytecode / package-hmyr 那几套一样放开 HMYR_MEM_LIMIT。
+  env: { ...process.env, HMYR_STEPS: "2000000000", HMYR_MEM_LIMIT: "0" },
 });
 ok("HMYR 那一份退出码 0", 乙跑.status === 0,
   (String(乙跑.stdout) + String(乙跑.stderr)).slice(0, 300));

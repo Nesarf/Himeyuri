@@ -583,3 +583,32 @@
   independence 28/0、check-docs 0 处渲染记号、check-langs 28/0、
   bootstrap-seed（HMYR_HEAVY=1）9/0（固定点 74981 对 74981，编真实程序
   hi 42 琥珀音）。
+
+2027-01-02 补记（四）：函数族合并与种子 73058
+--------------------------------------------------------------------
+
+  种子的打包器把每份 编源码 的 函数族 用 函数族 + r.函数族 拼起来，不按名字
+  去重。import 树上 lex.hmoca 与 chain.hmoca 各有一条 main：chain 树因此写出
+  58 个函数条目、19,393 字节、0154c09b；JS 编译器（合并程序）按名字去重、入口
+  覆盖，57 个条目、19,230 字节、755a3815。运行时读程序 Map 取最后一条，行为
+  一致；「两编译器逐字节同」则在这一棵树上不成立。
+
+  self/pack.hmoca 加四个函数（族含名 / 族并入 / 族覆名 / 族盖口）：先到者赢，
+  入口那一份（源码批最后一份）的 main 与 命令行入口 覆盖。461 → 498 行。
+  种子编 chain 树变成 38 个块、19,230 字节、755a3815，与 JS 编译器逐字节相同。
+
+  种子：bootstrap/pack.hmtn 74981 → 73058（FNV 53b4a7e2）；runtime/pack.hmoks
+  72236 → 73058（tools/emit-code.mjs 从 self/ 重编；runtime/run.hmoks 101413
+  不变）；JS 编译器对 self/pack.hmoca 的输出（73058、53b4a7e2）与新种子逐字节
+  相同；新种子编六源得 73058 字节、与自身相同（固定点成立）。vm/pack_seed.h
+  由 tools/gen-pack-seed.mjs 刷新为 457,295 字节（种子 73058 字节，走 JS 直接
+  编数组的救援路）。test/self-ratio-hmyr.test.mjs 的 HMYR 子进程加了
+  HMYR_MEM_LIMIT=0：默认 10 MB 墙在 pack.hmoca 多 37 行之后撞上，而这一套只验
+  行数统计两边相同。
+
+  INDEPENDENCE.txt 的数字按这份树重数：生成的数据 13914 → 13754 行（共 5 份）；
+  五类之和 31807 → 31647（src 10829 + vm 20818）；SELF.txt 的 pack.hmoca
+  461 → 498。本轮套件：bootstrap 35/0、bootstrap-seed 3/0（非 HEAVY）、
+  pack-bytes 12/0、hmyr-pack 11/0、seed-gap 3/0、self-contained 15/0、
+  self-ratio-hmyr 13/0、selfmap 11/0、subsetparse 37/0；全量 check-all 289.4 秒
+  all suites held（crosscheck 18/0 单跑复验）。
