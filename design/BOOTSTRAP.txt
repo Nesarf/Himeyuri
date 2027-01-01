@@ -25,9 +25,9 @@
     src/subset-lex.mjs      191 行    切词（含浮点与进制、位置、末尾的 eof）
     src/subset-parse.mjs    547 行    搭树，报与宿主同一批码，并按宿主的办法恢复
     src/diagnostics.mjs      21 行    诊断的形状（它不属于任何一个阶段）
-    src/minimal-eval.mjs   1064 行    执行 self/ 的代码，只认那张量出来的表
+    src/minimal-eval.mjs   1074 行    执行 self/ 的代码，只认那张量出来的表
     ------
-    合计                   2097 行
+    合计                   2107 行
 
   宿主那三份（lexer 290 · parser 489 · eval 827）还在仓库里，
   而它们都不在 Stage 0 这条路上了：启动器用子集那两层读，用最小那份算。

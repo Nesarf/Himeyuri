@@ -18,6 +18,10 @@ import { 虚拟机, 类元组, 类记录 } from "../src/vm.mjs";
 import { 本机能力 } from "../src/capabilities.mjs";
 import { 平台参数, CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
+// 这一套跑的是整批标准库与语料：不开回收时堆峰会越过默认的 10 MB 档（级别 2，退出 71）。
+// 这里只验两台机器给同一个答案，档位本身由 test/tier.test.mjs 单独验；所以上限交给环境。
+process.env.HMYR_MEM_LIMIT ??= "0";
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
 const ok = (label, condition, detail = "") => {

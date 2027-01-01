@@ -20,7 +20,7 @@ self/ 的 63 份文件：谁管什么
 ----------
   eval.hmoca               1113  用 Himeyuri 写的求值器：吃 self/chain.hmyr 造出来的节点，交回一个值。
   eval-core.hmoca            47  求值器的最小零件：一次求值的结果与环境查找。
-  eval-files.hmoca           66  文件类九条：读、写、目录、标准输入。
+  eval-files.hmoca           72  文件类九条：读、写、目录、标准输入。
   eval-index.hmoca           53  索引与记录十条：字段、索引、记录。
   eval-term.hmoca            55  终端与按键十条：清屏、颜色、光标、键队列。
   eval-thread.hmoca          32  线程四条：起、等、取消、数。
@@ -29,24 +29,24 @@ self/ 的 63 份文件：谁管什么
   eval-bits.hmoca            45  位运算八条：与、或、异或、非、移、加、两个循环移。
   eval-path.hmoca            53  路径与环境十条：工作目录、临时、仓库根、本地化、代码页。
   eval-io.hmoca              36  输出两条：print 与 print_err。
-  paths.hmoca                74  加载路径上的六件公用零件：拆行、拼路径、是包名字、找包根从、目录部分、最后一个分隔从。
+  paths.hmoca                93  加载路径上的七件公用零件：拆行、拼路径、斜路、是包名字、找包根从、目录部分、最后一个分隔从。
 
 字节码：编译与机器
 ---------
-  vm.hmoca                  817  用 HMYR 写的字节码机器：第一层是装载。
-  vm-files.hmoca             34  字节码机的文件类七条。
+  vm.hmoca                 1081  用 HMYR 写的字节码机器：第一层是装载。
+  vm-files.hmoca             37  字节码机的文件类七条。
   vm-index.hmoca             40  字节码机的索引与记录十条。
   vm-scalars.hmoca           70  字节码机的标量十七条。
   vm-io.hmoca                50  字节码机的输入、路径、本地化十四条。
   compile.hmoca             667  HMYR 自己的编译器：AST → 字节码指令。
   compile-number.hmoca      124  数字字面量变成值：尾数、指数、快慢两条路。
   compile-builtins.hmoca    109  哪些名字算内置：一张判断表（CALLB 与 CALLF 的分界）。
-  pack.hmoca                459  HMYR 自己把程序打成 .hmyrb。
+  pack.hmoca                461  HMYR 自己把程序打成 .hmyrb。
 
 加载与入口
 -----
   run.hmoca                 497  自举的最后一步：把四件串起来，让 Himeyuri 自己跑 Himeyuri。
-  run-load.hmoca             97  读一棵源码树：找到文件、读它、把它的 引入 也读掉。
+  run-load.hmoca            100  读一棵源码树：找到文件、读它、把它的 引入 也读掉。
   run-build.hmoca           315  把一棵语法树变成「可以跑的模块」：翻表达式、翻语句、包块、包声明、造模块、解析程序。
   adapter.hmoca              31  适配层的入口：把「加载顺序」交回宿主。
   check.hmoca                63  测试调度器：读清单，一个一个跑，汇总。

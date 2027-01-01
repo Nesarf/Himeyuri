@@ -97,7 +97,11 @@ console.log("一之三、链到 H723：编得过之后的下一关是链得出�
   //
   // 走 port/Makefile 而不是把六条 gcc 命令行抄一遍：那一份已经是「换芯片改旋钮」的
   // 形状，抄过来就多一处要同步。make 不在就跳过 —— 与 armclang 那一支同一个态度。
-  const make = 找(["make", "E:/msys64/usr/bin/make.exe", "D:/msys64/usr/bin/make.exe"]);
+  // 2026-12-31：优先 MSYS2 的 make —— 它同目录有 sh、mkdir、rm，配方里的 @mkdir -p
+  // 才走得了 POSIX 命令行。PATH 上的 make（这台机器是 chocolatey 的）没有这些邻居，
+  // 于是 make 退回 cmd.exe，@mkdir -p 报「-p 不是合法的选项」。以前先找 PATH，
+  // 于是这一节在 Windows 上红在 make，与 ARM 代码无关。
+  const make = 找(["E:/msys64/usr/bin/make.exe", "D:/msys64/usr/bin/make.exe", "make"]);
   if (!是GNU) {
     console.log("  跳过  这一节要 GNU 工具链；Arm 那一支的链接脚本是 link.sct，不是 link-h723.ld");
   } else if (!make) {

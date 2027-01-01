@@ -13,6 +13,11 @@ import { CC, CC_ARGS, 有C编译器 } from "../src/cc.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+// 全量里那些 HMYR 写的工具（文档检查、deflate、打包、profile…）跑起来会越过默认的
+// 10 MB 档（级别 2，退出 71）。档位由 tier 那一套单独验；这里默认放开上限，
+// 调用方自己设了 HMYR_MEM_LIMIT 就照他的（--only / --skip 也一样）。
+process.env.HMYR_MEM_LIMIT ??= "0";
+
 const SUITES = [
   ["lexer", "test/lexer.test.mjs", "SPEC 2.1 - lexical rules"],
   ["parser", "test/parser.test.mjs", "SPEC 2.2 - grammar, one case per production"],

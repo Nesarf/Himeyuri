@@ -525,3 +525,34 @@
   mkdir -p 的 Windows 命令行上；selfvmcompile 红在自举产物 74641 字节对提交的
   种子 74594 字节，而 seedgap 在 HEAD 上已报「1 个内置种子不认识」。这九套与
   换编译器无关，是提交前就有的旧红。
+
+2026-12-31 补记（二）：把九套旧红清掉
+--------------------------------------------------------------------
+
+  接上一条：那九套旧红在换 clang 之后逐项修了。
+  种子：bootstrap/pack.hmtn 74594 → 74836 字节；runtime/pack.hmoks 71849 →
+  72091、runtime/run.hmoks 100761 → 101268（由 tools/emit-code.mjs 从 self/
+  重编）。重建种子时发现 Windows 反斜杠路径会在 读一棵 里去不了重：解析路
+  原样交回 D:\... 的绝对路径，子模块 引入 拼出 D:\.../chain.hmoca 的混合写法，
+  已读 认两种，六源各多编一遍（292 块变 490，74641 → 125389）。paths.hmoca
+  加了 斜路 把反斜杠归一成 /，pack.hmoca 与 run-load.hmoca 的 解析路 都先过它；
+  之后六源绝对路径编出的字节与种子相同（74836），种子再编一遍仍相同。
+  vm/pack_seed.h 随 gen-pack-seed 刷新（这一轮它走 JS 直接编数组的救援路）。
+
+  文档数字按实测刷新：BOOTSTRAP.txt（minimal-eval 1064→1074，合计 2097→2107）、
+  INDEPENDENCE.txt 五类表（13902 / 7064 / 2107 / 2479 / 6243）、README.md
+  （套件 243→257，设计稿 56→57）、SELF.txt 几行（eval-files 72、paths 93、
+  vm 1081、vm-files 37、pack 461、run-load 100）；tools/suite-list.txt 由
+  check-all --list 重生成（257 条）。bootstrap 与 bytecode 的硬编码计数随之
+  234→235（新增 斜路 一个函数）。
+
+  判据这一侧：test/arm.test.mjs 优先 MSYS2 的 make（同目录有 sh/mkdir/rm）；
+  test/c-vm.test.mjs 默认 HMYR_MEM_LIMIT=0（整批标准库与语料越过 10 MB 档）；
+  tools/check-all.mjs 默认 HMYR_MEM_LIMIT ??= "0"（HMYR 写的文档检查、deflate、
+  打包、profile 等同样需要；tier 那一套自己设档）。
+
+  结果：bootstrap 35/0、independence 28/0、readme 19/0、seedgap 3/0、
+  selfbridge 20/0、selfmap 11/0、suitelist 11/0、arm 32/0、bootstrap-seed
+  （HMYR_HEAVY=1）9/0、self-vm-compile 16/0；c-vm 不带环境变量 93/0。
+  全量 plain check-all 剩下的八套（docshmyr、docstatshmyr、bytecode、profile、
+  deflate、tree、packagehmyr、selfratiohmyr）修完后用 --only 复跑全部通过。
