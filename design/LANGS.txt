@@ -556,3 +556,30 @@
   （HMYR_HEAVY=1）9/0、self-vm-compile 16/0；c-vm 不带环境变量 93/0。
   全量 plain check-all 剩下的八套（docshmyr、docstatshmyr、bytecode、profile、
   deflate、tree、packagehmyr、selfratiohmyr）修完后用 --only 复跑全部通过。
+
+2027-01-01 补记（三）：记录类型参数里的逗号与种子 74981
+--------------------------------------------------------------------
+
+  HIREN 的自举种子包在 Yunooka 上停在 lycoris 准入；比函数表发现，种子把
+  LY_检定 / LY_记录 / LY_复核 / LY_记录文 / LY_题行 编成 8 / 11 / 14 / 14 / 7 个
+  参数（JS 那边是 2 / 5 / 1 / 1 / 1）。根因在 self/body.hmoca 的 收名从：它只把
+  圆括号当作嵌套，记录类型 {号: Int, 类: String, …} 里的逗号被当成参数分隔；遇到
+  任何 ) 还会把深度清 0，嵌套元组同错。现在 ( 与 { 都使深度加一，) 与 } 在深大于
+  零时减一。
+
+  种子：bootstrap/pack.hmtn 74836 → 74981 字节；runtime/pack.hmoks 72091 → 72236、
+  runtime/run.hmoks 101268 → 101413（tools/emit-code.mjs 从 self/ 重编；fmt 与
+  sign 不变）；vm/pack_seed.h 由 tools/gen-pack-seed.mjs 刷新（469,313 字节，走
+  JS 直接编数组的救援路）。新种子编六源仍是 74981、字节相同（固定点成立）；
+  新种子编 HIREN 的 lib/myon_vm.hmoca 得 48,089 字节，与 JS 包 sha256 前缀
+  02dd027c7e778e5d 逐字节相同。test/self-body.test.mjs 加了两条记录类型参数用例
+  （记录类型一个参数、嵌套元组与花括号各一个参数），self-body 23/0。
+
+  文档数字：SELF.txt 的 body.hmoca 495 → 504；INDEPENDENCE.txt 的生成的数据
+  13902 → 13914 行、五类之和 31498 → 31807（src 10661 + vm 20849）。
+
+  结果：self-body 23/0、self-vm-compile 16/0、self-bridge-check 20/0、
+  seedgap 3/0、bootstrap 35/0、bytecode 23/0、selfmap 11/0、readme 19/0、
+  independence 28/0、check-docs 0 处渲染记号、check-langs 28/0、
+  bootstrap-seed（HMYR_HEAVY=1）9/0（固定点 74981 对 74981，编真实程序
+  hi 42 琥珀音）。

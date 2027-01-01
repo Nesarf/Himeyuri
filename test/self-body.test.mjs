@@ -147,5 +147,19 @@ console.log("\nthe depth is arranged, not lucky");
     body.error || String(body.value ? body.value.list.length : "-"));
 }
 
+console.log("\nrecord-typed parameters stay one parameter");
+{
+  // 2027-01-01：self/body.hmoca 的 收名从 原来只数圆括号，记录类型 {…} 里的逗号
+  // 被当成参数分隔，HIREN 的 LY_检定 被种子编出 8 个参数（真的只有 2 个）。
+  const decls = (src) => call("parse_decls", [call("scan_lines", [src])]).fns;
+  const rec = decls("fn f(p: {a: Int, b: String}, q: Int) { }\n")[0][1];
+  ok("a record type with commas is one parameter", Array.isArray(rec) && rec.length === 2 && rec[0] === "p" && rec[1] === "q",
+    JSON.stringify(rec));
+  const nested = decls("fn f(a: (Int, (String, Int)), b: {x: Int, y: Int}, c: Int) { }\n")[0][1];
+  ok("nested tuples and braces each stay one parameter",
+    Array.isArray(nested) && nested.length === 3 && nested[0] === "a" && nested[1] === "b" && nested[2] === "c",
+    JSON.stringify(nested));
+}
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 process.exit(failed === 0 ? 0 : 1);
