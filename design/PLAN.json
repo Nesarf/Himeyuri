@@ -182,7 +182,7 @@
         "self/compile.hmoca",
         "bootstrap/pack.hmtn"
       ],
-      "notes": "self/ 用 HMYR 写了词法与语法、语句与体、求值器、编译器、打包器；种子是 bootstrap/pack.hmtn，产物在 runtime/。顺序上的硬规矩写在这里：自举是最后一桥，而它已经过了 —— 所以下一次要动求值器之前，先看 M7 的判据会不会跟着漂。",
+      "notes": "self/ 用 HMYR 写了词法与语法、语句与体、求值器、编译器、打包器；种子是 bootstrap/pack.hmtn，产物在 runtime/。顺序上的硬规矩写在这里：自举是最后一桥，而它已经过了 —— 所以下一次要动求值器之前，先看 M7 的判据会不会跟着漂。\n\n【2026-12-31 种子对齐】bootstrap/pack.hmtn 74594 → 74836 字节；runtime/pack.hmoks 71849 → 72091、runtime/run.hmoks 100761 → 101268；vm/pack_seed.h 随之刷新。Windows 反斜杠路径曾让 读一棵 去不了重（六源各多编一遍，292 块变 490、74641 → 125389）：paths.hmoca 加 斜路、pack.hmoca 与 run-load.hmoca 的 解析路 先归一；bootstrap-seed（HMYR_HEAVY=1）9/0，固定点 74836 = 74836；self-vm-compile 16/0；seedgap 3/0；selfbridge 20/0。",
       "state": ""
     },
     {
@@ -242,7 +242,7 @@
         "design/INDEPENDENCE.txt",
         "tools/independence.mjs"
       ],
-      "notes": "2026-11-04 起草，用来替换一句自述（「近读法齐了，差 0 格」）—— 那句话的问题在于格子是自己画的。六条性质才是定义，而每一条都指着一个已经存在的判据：运行时闭包不碰工具、种子自己够、世界面靠 builtin-gap、工具账本靠 tooling-ledger、运行时路径靠 runtime-path，而这一套只验「那条命令跑出来的表五条都在，结论说的是齐了」。一条说不清该看哪个判据的性质，是愿望而不是性质。",
+      "notes": "2026-11-04 起草，用来替换一句自述（「近读法齐了，差 0 格」）—— 那句话的问题在于格子是自己画的。六条性质才是定义，而每一条都指着一个已经存在的判据：运行时闭包不碰工具、种子自己够、世界面靠 builtin-gap、工具账本靠 tooling-ledger、运行时路径靠 runtime-path，而这一套只验「那条命令跑出来的表五条都在，结论说的是齐了」。一条说不清该看哪个判据的性质，是愿望而不是性质。\n\n【2026-12-31 刷新】种子行改为 74836 字节；五类表按实测 13902 / 7064 / 2107 / 2479 / 6243；independence 28/0。",
       "state": ""
     },
     {
@@ -268,7 +268,7 @@
         "src/parser.mjs",
         "vm/hmyr.c"
       ],
-      "notes": "三层分工的账，结论是三层都就位：中重量级有 vm/hmyr.c（6,780 行，且已经能跑自举层 —— design/BOARD.txt 第 713 行「五份自举层在这块板子上跑完了」，design/FULLSELF.txt 第四十一件「第四台机器把自举层跑起来了」），轻量级是 tools/ 与 test/ 那四万多行，专门类是 port/ 的链接脚本与隔壁 Yunooka 的 NASM。两条判据都在 tools/check-langs.mjs（套件 langs，十六项）：台数那条读 design/LANGS.txt 第二节四行总量与盘上对账（文件数精确、行数给一成、三条主张用不等式），层归属那条读第九节清单与 src/ 四十一份两向对账（三十个 core · 十一个 tool）。这一条改过三次判断，前两次都是拿自举的账算分层的账，所以都在找一个不在这一层存在的缺口；第三次把两本账分开，结论才短下来。自举那本账接着它的两条：base-lib 与 vm-self。",
+      "notes": "三层分工的账，结论是三层都就位：中重量级有 vm/hmyr.c（7,064 行，且已经能跑自举层 —— design/BOARD.txt 第 713 行「五份自举层在这块板子上跑完了」，design/FULLSELF.txt 第四十一件「第四台机器把自举层跑起来了」），轻量级是 tools/ 与 test/ 那四万多行，专门类是 port/ 的链接脚本与隔壁 Yunooka 的 NASM。两条判据都在 tools/check-langs.mjs（套件 langs，二十八项）：台数那条读 design/LANGS.txt 第二节四行总量与盘上对账（文件数精确、行数给一成、三条主张用不等式），层归属那条读第九节清单与 src/ 四十一份两向对账（三十个 core · 十一个 tool）。这一条改过三次判断，前两次都是拿自举的账算分层的账，所以都在找一个不在这一层存在的缺口；第三次把两本账分开，结论才短下来。自举那本账接着它的两条：base-lib 与 vm-self。\n\n【2026-12-31 补记】宿主 C 编译器全部换成 clang（src/cc.mjs 的 CC / CC_ARGS / 有C编译器，HMYR_CC_BIN；HMYR_CC 仍是优化档）；check-langs 28/0、check-docs 0；suite-list 243 → 257，README 套件数与设计稿数同步；九套旧红清完（bootstrap-seed 9/0、bootstrap 35/0、independence 28/0、readme 19/0、seedgap 3/0、selfbridge 20/0、self-vm-compile 16/0、selfmap 11/0、suitelist 11/0、arm 32/0、c-vm 93/0）。",
       "state": "到此为止：分层的两条判据都在跑，缺口不在这一层。"
     },
     {
