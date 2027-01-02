@@ -203,6 +203,21 @@ export class 虚拟机 {
           槽.v = v;
           pc++; break;
         }
+        // 自增/自减（2027-01-02 底层优先·指令集）：槽值 ±1 写回。与 赋值 同样验
+        // 可写；增的语义与 case "加" 同一条路（右边是 1：串拼接、数加；元组拼接
+        // 那条不会命中），减的语义与 case "减" 相同。
+        case "自增": case "自减": {
+          const 槽 = 帧.槽[指令.a];
+          if (!槽.可写) { this.坏("HMYR-行-017", "cannot assign to a name that was not declared with var (slot " + 指令.a + " at pc " + pc + ")"); return null; }
+          const a = 槽.v;
+          if (指令.op === "自增") {
+            if (this.文.是串(a)) 槽.v = this.文.拼(收进来(this.文, this.成串(a)), 收进来(this.文, this.成串(1)));
+            else 槽.v = 数.加(this.成数(a), this.成数(1));
+          } else {
+            槽.v = 数.减(this.成数(a), this.成数(1));
+          }
+          pc++; break;
+        }
         case "弃": 弹(); pc++; break;
         case "全域取": {
           if (!this.全局.has(指令.a)) { this.坏("HMYR-行-005", "there is no name '" + 指令.a + "' in scope"); return null; }

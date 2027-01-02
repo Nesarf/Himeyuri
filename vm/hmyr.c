@@ -22,9 +22,9 @@
  *
  * Engine: a target runs on the HMYR-written VM (runtime/vm.hmoks) when one sits
  * beside the binary or one level up; --c or HMYR_C_VM=1 keeps this native engine
- * (the 自举引擎 block below records the measured cost -- about 45x on a loop
- * after the compiler's value-less if/while pass and the VM dispatch pass, 84x
- * at the switch -- and the reason, 2027-01-02).
+ * (the 自举引擎 block below records the measured cost -- about 39x on a loop
+ * after the instruction-set pass, the value-less if/while pass and the VM
+ * dispatch pass, 84x at the switch -- and the reason, 2027-01-02).
  */
 
 /* POSIX 特性宏，必须在所有 include 之前 —— 晚一行就不生效。
@@ -931,7 +931,7 @@ typedef struct {
 /* 按 opcode 的计数：HMYR_OPSMAP 开着才记，退出时按次数降序打到 stderr。
  *
  * 为什么要有它（2026-11-06）：HMYR_OPS 只给总步数，而「总步数很多」回答不了
- * 「该优化哪一条指令」—— 34 条指令里通常三四条占了八成，而那几条才是要改的地方。
+ * 「该优化哪一条指令」—— 36 条指令里通常三四条占了八成，而那几条才是要改的地方。
  * 计数在热循环里只多一次分支（预测成功约一两纳秒），而每步现在约 220 纳秒，
  * 所以它不影响量出来的数；开关在启动时读一次 getenv，热循环里不碰环境。 */
 static long g_op计数[64];
@@ -1596,7 +1596,7 @@ enum {
   OP_NEG, OP_NOT, OP_POP, OP_RECORD, OP_RET, OP_STORE, OP_SUB, OP_TUPLE,
   /* 新指令追加在末尾，旧号不动 —— 与 src/code-file.mjs 的 操作码表 同一规矩。
    * 插在中间的样子不是「读不懂」，而是整段错位（offset 27185 那次就是它）。 */
-  OP_CALLM, OP_SETGLOBAL
+  OP_CALLM, OP_SETGLOBAL, OP_INC, OP_DEC
 };
 
 static const char *op_names[] = {
@@ -1604,7 +1604,7 @@ static const char *op_names[] = {
   "字段", "大等", "全域取", "大", "索引", "跳", "假跳", "假跳留",
   "真跳", "真跳留", "小等", "取", "小", "余", "乘", "不等",
   "负", "非", "弃", "记录", "返回", "存", "减", "组",
-  "调方法", "全域存"
+  "调方法", "全域存", "自增", "自减"
 };
 
 typedef struct {
@@ -1852,7 +1852,7 @@ static void 读一条(Reader *r, Ins *out) {
     /* out 为 NULL 时连值都不构造：装载扫一遍只需要知道它有多长。
      * 这一句与 read_value 里那条「out 为 NULL 就不造」是一对。 */
     case OP_CONST: read_value(r, out ? &in->val : NULL); break;
-    case OP_LOAD: case OP_ASSIGN: in->a = rd_u16(r); break;
+    case OP_LOAD: case OP_ASSIGN: case OP_INC: case OP_DEC: in->a = rd_u16(r); break;
     case OP_STORE: in->a = rd_u16(r); in->b = rd_u8(r); break;
     case OP_GLOBAL: case OP_FIELD: case OP_SETGLOBAL: {
       /* 名字只留偏移：长度与码元都能从字节流当场取（名长 读的就是长度那两字节）。 */
@@ -5430,6 +5430,36 @@ static Value run_func(Func *f, Value *args, int nargs) {
           FRAME_RET(v_null());
         }
         slots[in->a] = pop(); pc++; break;
+      /* 自增/自减（2027-01-02 底层优先·指令集）：语句位置的 x = x ± 1 一条指令。
+       * 语义 = OP_ADD/OP_SUB 对 1 的结果写回槽，槽号越界的错与 OP_ASSIGN 同一句。 */
+      case OP_INC: case OP_DEC: {
+        if (in->a < 0 || (uint32_t)in->a >= (uint32_t)f->nslots) {
+          char *m = g_诊m;
+          snprintf(m, sizeof g_诊m, "assign to slot %lld, but this function has %u", (long long)in->a, (unsigned)f->nslots);
+          fail("HMYR-行-010", m);
+          FRAME_RET(v_null());
+        }
+        Value a = slots[in->a];
+        if (in->op == OP_INC) {
+          if (a.tag == T_STR) {
+            Value b = v_num(1); Value sa, sb;
+            value_to_text(a, &sa); value_to_text(b, &sb);
+            uint16_t *p = 串存((size_t)(sa.slen + sb.slen));
+            memcpy(p, sa.s, (size_t)sa.slen * sizeof(uint16_t));
+            memcpy(p + sa.slen, sb.s, (size_t)sb.slen * sizeof(uint16_t));
+            slots[in->a] = v_str(p, sa.slen + sb.slen);
+          } else {
+            int ok1 = 0; double x = as_num(a, &ok1);
+            if (!ok1) { fail("HMYR-行-013", "expected numbers"); FRAME_RET(v_null()); }
+            slots[in->a] = v_num(x + 1.0);
+          }
+        } else {
+          int ok1 = 0; double x = as_num(a, &ok1);
+          if (!ok1) { fail("HMYR-行-013", "expected numbers"); FRAME_RET(v_null()); }
+          slots[in->a] = v_num(x - 1.0);
+        }
+        pc++; break;
+      }
       case OP_POP: pop(); pc++; break;
       case OP_GLOBAL: {
         Value 值;
@@ -6411,15 +6441,15 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
       fprintf(stderr, "\n");
     }
   }
-  /* HMYR_OPSMAP：按下数降序把 34 条指令的分布打到 stderr。
+  /* HMYR_OPSMAP：按下数降序把 36 条指令的分布打到 stderr。
    * 一条一行，两个制表符分隔，直接能喂 sort 也能被人读。 */
   if (g_op计开) {
-    int 序[34];
-    for (int i = 0; i < 34; i++) 序[i] = i;
-    for (int i = 0; i < 34; i++)
-      for (int j = i + 1; j < 34; j++)
+    int 序[36];
+    for (int i = 0; i < 36; i++) 序[i] = i;
+    for (int i = 0; i < 36; i++)
+      for (int j = i + 1; j < 36; j++)
         if (g_op计数[序[j]] > g_op计数[序[i]]) { int t = 序[i]; 序[i] = 序[j]; 序[j] = t; }
-    for (int i = 0; i < 34; i++) {
+    for (int i = 0; i < 36; i++) {
       if (!g_op计数[序[i]]) break;
       fprintf(stderr, "op\t%s\t%ld\n", op_names[序[i]], g_op计数[序[i]]);
     }
@@ -6447,11 +6477,11 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
  * 代价（TOOLING「两份实现：哪一份在生产」要的倍数，2027-01-02 在 Windows 上量，
  * 编 vm/hmyr.c -O3，HMYR_STEPS=2e9、HMYR_MEM_LIMIT=0、HMYR_GC=1）：临时样例
  * loop.hmoca（200,000 次循环，取模累加）的 .hmoks：切换时 C 0.028 s 对自举 VM
- * 2.358 s（约 84 倍）；本体提速（self/vm.hmoca 的 执行：槽缓存、真值内联、分派链
- * 拆单条重排）后 C 0.029 s 对 1.336 s（约 46 倍）；编译器 若/当 无值版再提速（重编
- * 种子与 .hmoks）后 C 0.029 s 对 1.30 s（约 45 倍）；源码入口（种子编 + 执行）切换
- * 时 0.040 / 2.304 s（约 58 倍）、本体提速后 0.066 / 1.320 s（约 20 倍）、再提速后
- * 0.040 / 1.28 s（约 32 倍）；hello.hmoks 这类一步就完的小目标两台都在 0.1 s 以内，分辨不出。切换的决定：切了 —— 判据是「C 那台的位置让给 HMYR 写的
+ * 2.358 s（约 84 倍）；本体提速后 C 0.029 s 对 1.336 s（约 46 倍）；若/当 无值版后
+ * C 0.029 s 对 1.30 s（约 45 倍）；指令集 自增/自减（一条替 取/常量/加/赋值）后
+ * C 0.023 s 对 0.93 s（约 39 倍）；源码入口：切换 0.040 / 2.304 s（约 58 倍）、
+ * 本体提速后 0.066 / 1.320 s（约 20 倍）、若/当 后 0.040 / 1.28 s（约 32 倍）、
+ * 指令集后 0.034 / 0.95 s（约 27 倍）；hello.hmoks 这类一步就完的小目标两台都在 0.1 s 以内，分辨不出。切换的决定：切了 —— 判据是「C 那台的位置让给 HMYR 写的
  * VM」这件事本身（自举的方向），倍数写在这里；要旧速度与旧的资源/调试开关语义就
  * 用 --c 或 HMYR_C_VM=1 回退。调试与资源限一类开关（HMYR_STEPS、HMYR_GC、HMYR_MEM_LIMIT、
  * HMYR_TRACE、HMYR_CALLS、HMYR_FNCOUNT、HMYR_DEPTH、HMYR_FIELDS、HMYR_MAX_DEPTH …）
