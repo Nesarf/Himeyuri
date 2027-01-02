@@ -52,6 +52,8 @@
   若 程序.ok == 假 {
     若 程序.说 == "这不是 .hmoks 文件" {
       print_err("hmyr: not a .hmyrb file" + chr(10))
+    } 否则 若 程序.版 >= 0 {
+      print_err("hmyr: file version " + str(程序.版) + ", this reader knows 1" + chr(10))
     } 否则 {
       print_err("装载失败：" + 程序.说 + chr(10))
     }

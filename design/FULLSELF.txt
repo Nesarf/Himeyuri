@@ -77,7 +77,8 @@ test/*.mjs 那 14850 行不计入，因为验收是验收，不是产品的一�
             runtime/vm.hmoks，由 C 那台引导；它按 argv 选 main 或 命令行入口 并
             透传退出码。同日 C 那台肯让位：HMYR_SELF_VM 指向 runtime/vm.hmoks 时，
             hmyr 的 .hmoks 与 .hmoca 入口都把执行交给自举 VM（种子照编，argv[0] 仍是
-            用户敲的源文件，输出与退出码与 C 直接相同）；默认仍是 C，速度照旧，见 PLAN vm-self。）
+            用户敲的源文件，输出与退出码与 C 直接相同；版本不对的字节码与容器入口
+            （.hm-ittgn-krgn-m）也对了字面；默认仍是 C，速度照旧，见 PLAN vm-self。）
 
     第四段  收尾：src/ 与 vm/ 只剩宿主口。那时比例才是接近百分之百，
             而剩下的几千行要写清「为什么它们必须留在宿主上」。

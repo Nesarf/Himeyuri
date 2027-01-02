@@ -22,6 +22,7 @@ import { loadUnit } from "../src/loader.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
 import { 编C机器, 有C编译器 } from "../src/cc.mjs";
+import { 写容器 } from "../src/ittgn.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let passed = 0, failed = 0;
@@ -170,6 +171,63 @@ if (!有编译器) {
       ok("不是字节码：两边都是 hmyr: not a .hmyrb file、返 2",
          直2.码 === 2 && 直2.错 === "hmyr: not a .hmyrb file\n"
          && 借2.码 === 直2.码 && 借2.错 === 直2.错, JSON.stringify({ 直2, 借2 }));
+    }
+
+    console.log("六、版本不对的字节码：两边字面与退出码相同");
+    if (hello码) {
+      const 坏版 = Buffer.from(hello码);
+      坏版.writeUInt16LE(2, 5);
+      const 坏版路 = path.join(临, "hello-v2.hmoks");
+      fs.writeFileSync(坏版路, 坏版);
+      const 直 = 跑([坏版路], false);
+      const 借 = 跑([坏版路], true);
+      ok("C 直接说 hmyr: file version 2, this reader knows 1 并返 2",
+         直.码 === 2 && 直.错 === "hmyr: file version 2, this reader knows 1\n", JSON.stringify(直));
+      ok("引擎模式字面与码相同", 借.码 === 直.码 && 借.错 === 直.错, JSON.stringify(借));
+    }
+
+    console.log("七、容器入口（.hm-ittgn-krgn-m）也经引擎");
+    {
+      const 写 = (名, 成员) => {
+        const 路 = path.join(临, 名 + ".hm-ittgn-krgn-m");
+        写容器(路, 成员);
+        return 路;
+      };
+      if (hello码) {
+        const 源容器 = 写("hellosrc", [{ 名: "main.hmoca", 数据: fs.readFileSync(path.join(ROOT, "examples/hello.hmoca")) }]);
+        const 相对 = path.relative(ROOT, 源容器).split(path.sep).join("/");
+        const 直 = 跑([相对], false);
+        const 借 = 跑([相对], true);
+        ok("容器里的源码入口：两边同 stdout（空）同退出码 5",
+           直.码 === 5 && 借.码 === 直.码 && 借.出 === 直.出, JSON.stringify({ 直, 借 }));
+        const 码容器 = 写("hellobin", [{ 名: "hello.hmoks", 数据: hello码 }]);
+        const 直2 = 跑([码容器], false);
+        const 借2 = 跑([码容器], true);
+        ok("容器里的字节码入口：两边同 stdout（空）同退出码 5",
+           直2.码 === 5 && 借2.码 === 直2.码 && 借2.出 === 直2.出, JSON.stringify({ 直2, 借2 }));
+      }
+      if (参) {
+        const 参容器 = 写("argsbin", [{ 名: "argscli.hmoks", 数据: fs.readFileSync(参.码路) }]);
+        const 直 = 跑([参容器, "foo"], false);
+        const 借 = 跑([参容器, "foo"], true);
+        ok("容器里的字节码带参数：两边都是 args 2 foo / 3",
+           直.码 === 3 && 直.出 === "args 2 foo\n" && 借.码 === 直.码 && 借.出 === 直.出, JSON.stringify({ 直, 借 }));
+      }
+      if (名0) {
+        const 名容器 = 写("argv0bin", [{ 名: "argv0prog.hmoks", 数据: fs.readFileSync(名0.码路) }]);
+        const 相对 = path.relative(ROOT, 名容器).split(path.sep).join("/");
+        const 直 = 跑([相对], false);
+        const 借 = 跑([相对], true);
+        ok("容器入口的 argv[0] 是容器路径，两边相同",
+           直.码 === 0 && 直.出 === "argv0=" + 相对 + "\n" && 借.码 === 直.码 && 借.出 === 直.出, JSON.stringify({ 直, 借 }));
+      }
+      const 坏路 = path.join(临, "bad.hm-ittgn-krgn-m");
+      fs.writeFileSync(坏路, "not a container", "utf8");
+      const 直坏 = 跑([坏路], false);
+      const 借坏 = 跑([坏路], true);
+      ok("坏容器：两边同字面同码（C 的解容器在引擎之前就拒了）",
+         直坏.码 === 1 && 直坏.错.includes("not a container")
+         && 借坏.码 === 直坏.码 && 借坏.错 === 直坏.错, JSON.stringify({ 直坏, 借坏 }));
     }
   }
   try { fs.rmSync(临, { recursive: true, force: true }); } catch { /* Windows 上偶尔还被占着 */ }
