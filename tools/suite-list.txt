@@ -199,6 +199,7 @@ vmload	test/vm-load.test.mjs
 vmrun	test/vm-run.test.mjs
 vmboot	test/vm-boot.test.mjs
 vmcli	test/vm-cli.test.mjs
+vmengine	test/vm-engine.test.mjs
 interval	test/lib-interval.test.mjs
 time	test/lib-time.test.mjs
 regex	test/lib-regex.test.mjs

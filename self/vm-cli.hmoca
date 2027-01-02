@@ -18,6 +18,13 @@
 //
 // 边界：这一份只跑 .hmoks。把 .hmoca 源码编成字节码那一步仍由种子/C 那台做；
 // 自举层（runtime/run.hmoks）自己认得源码，所以给它参数时走它的 命令行入口。
+//
+// 两种命令行形态：直接跑 `hmyr runtime/vm.hmoks <目标.hmoks> [参数…]` 时，参册[1]
+// 是目标；由 C 那台用 HMYR_SELF_VM 引导时（它把用户目标的执行交给这一份），参册变成
+//   (引擎路径, "--argv0", 客人看到的 argv[0], 装载路径, 参数…)
+// 因为源码入口经种子编出来的是一个临时 .hmoks，而客人该看到的是用户敲的那个源文件
+// （vm/hmyr.c 6190 行的注释）。缺文件与不是字节码的消息也照 C 那台的字面，免得换
+// 一台引擎就让同一份脚本的 stderr 变了样。
 
 引入 "./vm.hmoca"
 
@@ -27,16 +34,32 @@
     print_err("用法：hmyr vm.hmoks <目标.hmoks> [参数…]" + chr(10))
     返回 2
   }
-  定 目标 = 参册[1]
+  变 客argv0 = 参册[1]
+  变 目标 = 参册[1]
+  变 起 = 2
+  若 参册[1] == "--argv0" && len(参册) >= 4 {
+    客argv0 = 参册[2]
+    目标 = 参册[3]
+    起 = 4
+  }
+  若 file_exists(目标) == 假 {
+    print_err("hmyr: cannot open " + 目标 + chr(10))
+    print_err("HMYR-詞-009 cannot read that bytecode file: " + 目标 + chr(10))
+    返回 1
+  }
   定 字节 = read_bytes(目标)
   定 程序 = 装载(字节)
   若 程序.ok == 假 {
-    print_err("装载失败：" + 程序.说 + chr(10))
+    若 程序.说 == "这不是 .hmoks 文件" {
+      print_err("hmyr: not a .hmyrb file" + chr(10))
+    } 否则 {
+      print_err("装载失败：" + 程序.说 + chr(10))
+    }
     返回 2
   }
   // 客人看到的 argv 与 C 那台一样：argv[0] 是目标路径，其后是给它的参数。
-  变 客参 = (目标,)
-  变 i = 2
+  变 客参 = (客argv0,)
+  变 i = 起
   当 i < len(参册) {
     客参 = 客参 + (参册[i],)
     i = i + 1

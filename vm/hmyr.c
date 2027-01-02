@@ -6423,6 +6423,55 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
   return (r.tag == T_NUM) ? (int)r.num : 0;
 }
 
+/* 自举引擎：HMYR_SELF_VM 指向一份 vm.hmoks（self/vm-cli.hmoca 的字节码）。设了它时，
+ * 用户目标的执行交给自举 VM 来做 —— C 这台只负责引导（把 vm.hmoks 装进来、跑它的
+ * 命令行入口），字节码的解释在那一台里。没设时一切照旧，走的还是本机那台。
+ *
+ * 引擎与客人之间的一行约定：引擎的 argv 是
+ *   (引擎路径, "--argv0", 客人看到的 argv[0], 目标装载路径, 参数…)
+ * 分开给是因为源码入口经种子编出来的是临时 .hmoks，而客人该看到用户敲的那个源文件
+ * （见 run_bytecode 上面的注释）；"--argv0" 是 self/vm-cli.hmoca 认的形态。
+ *
+ * 引擎自己那台（C 解释 vm.hmoks）的资源：默认 5M 步 / 10 MB 档是给单层解释器的，
+ * 解释器套解释器两样都不够 —— 没设 HMYR_STEPS 时步限给到认的最大一档（2e9），
+ * 没设 HMYR_MEM_LIMIT / HMYR_TIER 时把内存限放开；用户给了就照给的来。 */
+#if !defined(__arm__) && !defined(__ARM_ARCH) && !defined(__aarch64__)
+static const char *自举引擎(void) {
+  const char *e = getenv("HMYR_SELF_VM");
+  return (e && *e) ? e : NULL;
+}
+
+static int 引擎步限(const char *目标) {
+  if (getenv("HMYR_STEPS")) return 步限从环境(目标);
+  return 2000000000;
+}
+
+static int 跑用户字节码(const char *路径, const char *argv0, int nrest, char **rest, int 限) {
+  const char *引擎 = 自举引擎();
+  if (!引擎) return run_bytecode(路径, argv0, nrest, rest, 限);
+  char **实参 = (char **)malloc(sizeof(char *) * (size_t)(nrest + 3));
+  if (!实参) { 分配失败(); }
+  实参[0] = (char *)"--argv0";
+  实参[1] = (char *)argv0;
+  实参[2] = (char *)路径;
+  for (int i = 0; i < nrest; i++) 实参[i + 3] = rest[i];
+  size_t 存限 = g_mem_limit;
+  int 放过 = 0;
+  if (!getenv("HMYR_MEM_LIMIT") && !getenv("HMYR_TIER") && g_mem_limit) {
+    g_mem_limit = 0;
+    放过 = 1;
+  }
+  int 码 = run_bytecode(引擎, 引擎, nrest + 3, 实参, 引擎步限(路径));
+  if (放过) g_mem_limit = 存限;
+  free(实参);
+  return 码;
+}
+#else
+static int 跑用户字节码(const char *路径, const char *argv0, int nrest, char **rest, int 限) {
+  return run_bytecode(路径, argv0, nrest, rest, 限);
+}
+#endif
+
 /* ---- 线程：三个辅助函数的定义（声明在内置表那一段） -------------------
  *
  * 为什么定义在这儿：它们要用种子、装载与执行那一批函数，而那批在文件更靠后的位置。
@@ -6635,7 +6684,7 @@ static int cli_main(int argc, char **argv) {
     char **参 = (char **)malloc(sizeof(char *) * (size_t)(nrest > 0 ? nrest : 1));
     if (!参) { 分配失败(); }
     for (int i = 0; i < nrest; i++) 参[i] = argv[i + 2];
-    int 码 = run_bytecode(临时, argv[1], nrest, 参, 步限从环境(argv[1]));
+    int 码 = 跑用户字节码(临时, argv[1], nrest, 参, 步限从环境(argv[1]));
     /* HMYR_KEEP 留着那份字节码：查「编错了还是跑错了」的时候，
      * 手上有那份文件与没有，是完全两件事。 */
     if (!getenv("HMYR_KEEP")) {
@@ -6717,7 +6766,7 @@ static char **切宽命令行(int *argc_out) {
  */
 int hmyr_运行(const char *路径, int 参数量, char **参数) {
   int nrest = 参数量 > 0 ? 参数量 - 1 : 0;
-  return run_bytecode(路径, 路径, nrest, 参数, 步限从环境(路径));
+  return 跑用户字节码(路径, 路径, nrest, 参数, 步限从环境(路径));
 }
 
 #ifndef HMYR_LIB
@@ -6833,7 +6882,7 @@ int main(int argc, char **argv) {
 #endif
       return 码;
     }
-    return run_bytecode(入口, 旧, argc - 2, argv + 2, 步限从环境(旧));
+    return 跑用户字节码(入口, 旧, argc - 2, argv + 2, 步限从环境(旧));
   }
 
   /* 两个入口：给一份源码时先编再跑（启动器那一面），给一份字节码时直接跑。
@@ -6847,7 +6896,7 @@ int main(int argc, char **argv) {
       return 码;
     }
   }
-  return run_bytecode(argv[1], argv[1], argc - 2, argv + 2, 步限从环境(argv[1]));
+  return 跑用户字节码(argv[1], argv[1], argc - 2, argv + 2, 步限从环境(argv[1]));
 }
 #endif  /* HMYR_BOARD：板子上这一份 main 不存在，入口是 port/board-main.c */
 #endif  /* HMYR_LIB：库那一侧不要 main，要的是 hmyr_运行 */

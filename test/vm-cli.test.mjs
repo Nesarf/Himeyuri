@@ -121,13 +121,15 @@ if (!有编译器) {
     console.log("五、对不上的输入：说清楚并给同一个退出码");
     {
       const 坏 = 形(跑(["runtime/vm.hmoks", "README.md"]));
-      ok("不是字节码：装载失败并返 2（与 C 那台的 not a .hmyrb 同码）",
-         坏.码 === 2 && 坏.错.includes("装载失败：这不是 .hmoks 文件"), JSON.stringify(坏));
+      ok("不是字节码：按 C 那台的字面说 hmyr: not a .hmyrb file 并返 2",
+         坏.码 === 2 && 坏.错 === "hmyr: not a .hmyrb file\n", JSON.stringify(坏));
       const 无参 = 形(跑(["runtime/vm.hmoks"]));
       ok("无参数：走 main、用法上 stderr 并返 2",
          无参.码 === 2 && 无参.错.includes("用法：hmyr <vm.hmoks> <目标.hmoks>"), JSON.stringify(无参));
       const 缺 = 形(跑(["runtime/vm.hmoks", path.join(临, "没有这一份.hmoks")]));
-      ok("目标文件读不到：宿主报错、返 1", 缺.码 === 1, JSON.stringify(缺));
+      ok("目标文件读不到：按 C 那台的两行字面、返 1",
+         缺.码 === 1 && 缺.错.includes("hmyr: cannot open ")
+         && 缺.错.includes("HMYR-詞-009 cannot read that bytecode file: "), JSON.stringify(缺));
     }
   }
   try { fs.rmSync(临, { recursive: true, force: true }); } catch { /* Windows 上偶尔还被占着 */ }
