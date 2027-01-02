@@ -38,7 +38,11 @@
 // 公开 是给 run.hmoca 用的：是包名字 要判「首字符不是数字」，而那是字符分类这件事
 // 该留在词法这一层（2026-11-02）。
 公开 函数 is_digit(c: String) -> Bool {
-  返回 in_set(c, digits(), 0)
+  // 一次长度判断加一次 ord：原来的 in_set(c, digits(), 0) 每判一个字符一次
+  // digits()、至多十层递归调用。0..9 的码点是 48..57。
+  若 len(c) != 1 { 返回 假 }
+  定 n = ord(c)
+  返回 n >= 48 && n <= 57
 }
 
 函数 is_ident_start(c: String) -> Bool {
@@ -67,9 +71,15 @@
 }
 
 函数 skip_to_eol(s: String, i: Int) -> Int {
-  若 i >= len(s) { 返回 i }
-  若 s[i] == "\n" { 返回 i }
-  返回 skip_to_eol(s, i + 1)
+  // 循环而不是逐字符递归：它在 skip_trivia 里每遇到一行注释就走一次，
+  // 而递归那版每个字符一次函数调用、每次调用再算 len(s)。
+  定 长 = len(s)
+  变 j = i
+  当 j < 长 {
+    若 s[j] == "\n" { 返回 j }
+    j = j + 1
+  }
+  返回 j
 }
 
 // 跳过块注释，停在收尾的 */ 之后。不处理嵌套，这条边界写在文件头。
@@ -197,18 +207,23 @@
 }
 
 // 读一个标点：先看两字符的组合，再看单字符。
+//
+// 原来的做法是字符串表 "-> => == != <= >= && ||" 上每步开两个窗口、把两个字符拼成
+// candidate、再走 starts_with 递归比一遍 —— 读一个标点要九个候选的前缀比较。
+// 现在按第一个字符直接分支（八个组合的集合不变），命中就直接交回。
 函数 read_punct(s: String, i: Int) -> {next: Int, text: String} {
-  定 two = "-> => == != <= >= && ||"
-  定 k = 0
-  返回 read_punct_two(s, i, two, k)
-}
-
-函数 read_punct_two(s: String, i: Int, two: String, k: Int) -> {next: Int, text: String} {
-  若 k + 1 >= len(two) { 返回 {next: i + 1, text: s[i] + ""} }
-  定 candidate = two[k] + two[k + 1]
-  若 two[k] == " " { 返回 read_punct_two(s, i, two, k + 1) }
-  若 starts_with(s, i, candidate, 0) { 返回 {next: i + 2, text: candidate} }
-  返回 read_punct_two(s, i, two, k + 2)
+  定 c = s[i]
+  若 i + 1 < len(s) {
+    定 d = s[i + 1]
+    若 c == "-" && d == ">" { 返回 {next: i + 2, text: "->"} }
+    若 c == "=" && (d == ">" || d == "=") { 返回 {next: i + 2, text: c + d} }
+    若 c == "!" && d == "=" { 返回 {next: i + 2, text: "!="} }
+    若 c == "<" && d == "=" { 返回 {next: i + 2, text: "<="} }
+    若 c == ">" && d == "=" { 返回 {next: i + 2, text: ">="} }
+    若 c == "&" && d == "&" { 返回 {next: i + 2, text: "&&"} }
+    若 c == "|" && d == "|" { 返回 {next: i + 2, text: "||"} }
+  }
+  返回 {next: i + 1, text: c + ""}
 }
 
 // 主循环：读一个 token，再递归读剩下的。层数等于 token 数。
@@ -216,12 +231,24 @@
 // 这一点很要紧：若让 tokenize 逐个消费换行，每一行都会多占一层递归，
 // 一百行的片段就会顶到调用深度上限——同一条边界测试正是这样被撞出来的。
 函数 skip_trivia(s: String, i: Int, keep_lines: Bool) -> Int {
-  若 i >= len(s) { 返回 i }
-  若 is_space(s[i]) { 返回 skip_trivia(s, i + 1, keep_lines) }
-  若 s[i] == "\n" && !keep_lines { 返回 skip_trivia(s, i + 1, keep_lines) }
-  若 s[i] == "/" && i + 1 < len(s) && s[i + 1] == "/" { 返回 skip_trivia(s, skip_to_eol(s, i), keep_lines) }
-  若 s[i] == "/" && i + 1 < len(s) && s[i + 1] == "*" { 返回 skip_trivia(s, skip_block(s, i + 2), keep_lines) }
-  返回 i
+  // 与 skip_to_eol 同一条理由：主循环每读一个 token 就调一次，逐字符递归的
+  // 每次都要再进一层函数。
+  定 长 = len(s)
+  变 j = i
+  当 j < 长 {
+    若 s[j] == " " || s[j] == "\t" || s[j] == "\r" {
+      j = j + 1
+    } 否则 若 s[j] == "\n" && !keep_lines {
+      j = j + 1
+    } 否则 若 s[j] == "/" && j + 1 < 长 && s[j + 1] == "/" {
+      j = skip_to_eol(s, j)
+    } 否则 若 s[j] == "/" && j + 1 < 长 && s[j + 1] == "*" {
+      j = skip_block(s, j + 2)
+    } 否则 {
+      返回 j
+    }
+  }
+  返回 j
 }
 
 // 分块累积（2026-11-02）：token 与「带位置的 token」原来都是一路 acc + (t,)，而元组的
@@ -266,8 +293,9 @@
 }
 
 函数 tokenize(s: String, at: Int, 段册: Int, 段: Int, keep_lines: Bool) {
+  定 长 = len(s)
   定 i = skip_trivia(s, at, keep_lines)
-  若 i >= len(s) { 返回 {段册: 段册, 段: 段} }
+  若 i >= 长 { 返回 {段册: 段册, 段: 段} }
   若 s[i] == "\n" {
     // 到这里只能是「保留换行」，不保留的情形已在上面被吃掉
     定 下 = 攒(段册, 段, {kind: "newline", text: "\n", at: i})
@@ -275,7 +303,7 @@
   }
 
   // r"..." 是一个字符串，不是「标识符 r 加一个字符串」
-  若 (s[i] == "r" || s[i] == "R") && i + 1 < len(s) && s[i + 1] == "\"" {
+  若 (s[i] == "r" || s[i] == "R") && i + 1 < 长 && s[i + 1] == "\"" {
     定 raw = read_string(s, i + 2, "")
     定 下 = 攒(段册, 段, {kind: "string", text: raw.text, at: i})
     返回 tokenize(s, raw.next, 下.段册, 下.段, keep_lines)
@@ -286,7 +314,7 @@
     返回 tokenize(s, got.next, 下.段册, 下.段, keep_lines)
   }
   若 is_digit(s[i]) {
-    若 s[i] == "0" && i + 1 < len(s) && (s[i + 1] == "x" || s[i + 1] == "X" || s[i + 1] == "b" || s[i + 1] == "B" || s[i + 1] == "o" || s[i + 1] == "O") {
+    若 s[i] == "0" && i + 1 < 长 && (s[i + 1] == "x" || s[i + 1] == "X" || s[i + 1] == "b" || s[i + 1] == "B" || s[i + 1] == "o" || s[i + 1] == "O") {
       定 based = read_based(s, i + 2, slice(s, i, i + 2))
       定 下 = 攒(段册, 段, {kind: "int", text: based.text, at: i})
       返回 tokenize(s, based.next, 下.段册, 下.段, keep_lines)
@@ -312,18 +340,21 @@
 // 节点都带 line 与 column。self 这一侧以前只有 at，等于只能给字符偏移 —— 那对读的人
 // 没有意义。位置从词法这一层带上，后面的节点才有东西可抄。
 函数 补位置(tokens: Int, 源码: String) {
+  定 源长 = len(源码)
+  定 换行 = chr(10)
+  定 数 = len(tokens)
   变 段册 = ()
   变 段 = ()
   变 行 = 1
   变 列 = 1
   变 看过 = 0
   变 i = 0
-  当 i < len(tokens) {
+  当 i < 数 {
     定 t = tokens[i]
     定 at = to_int(t.at)
     变 走 = 看过
-    当 走 < at && 走 < len(源码) {
-      若 源码[走] == chr(10) {
+    当 走 < at && 走 < 源长 {
+      若 源码[走] == 换行 {
         行 = 行 + 1
         列 = 1
       } 否则 {
