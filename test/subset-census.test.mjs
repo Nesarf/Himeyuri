@@ -29,7 +29,7 @@ const 走表达式 = (n) => {
   if (n.kind === "字") 计(字面量, String(n.type));
   if (n.kind === "二元" || n.kind === "一元") 计(运算符, String(n.op));
   switch (n.kind) {
-    case "若": 走表达式(n.condition); 走语句(n.then); 走语句(n.otherwise); break;
+    case "若": 走表达式(n.condition); 走语句(n.then); 走分支(n.otherwise); break;
     case "当": 走表达式(n.condition); 走语句(n.body); break;
     case "二元": 走表达式(n.left); 走表达式(n.right); break;
     case "一元": 走表达式(n.operand); break;
@@ -49,10 +49,14 @@ const 走语句 = (s) => {
     case "返回": if (s.value) 走表达式(s.value); break;
     case "表达式语句": 走表达式(s.expr); break;
     case "块": (s.statements || []).forEach(走语句); break;
-    case "若": 走表达式(s.condition); 走语句(s.then); 走语句(s.otherwise); break;
+    case "若": 走表达式(s.condition); 走语句(s.then); 走分支(s.otherwise); break;
     case "当": 走表达式(s.condition); 走语句(s.body); break;
   }
 };
+// 否则分支可以是块（语句），也可以是 else-if 链里的另一个「若」表达式。这一区分
+// 2027-01-02 补上：第六批提速把 body.hmoca 的 续到尾 写成 否则 若 链，旧走法把
+// 它当语句计进去，语句种类从六种变七种（多出「若」）；「若」按表达式走就回到六种。
+const 走分支 = (n) => { if (n && n.kind === "若") 走表达式(n); else 走语句(n); };
 
 for (const 名 of ["lex", "chain", "stmt", "body", "eval", "run"]) {
   const 源 = fs.readFileSync(path.join(ROOT, "self", 名 + ".hmoca"), "utf8");

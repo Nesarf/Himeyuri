@@ -1,13 +1,19 @@
-// 自举 VM 接 C 那台位置：HMYR_SELF_VM 一设，用户目标的执行就交给自举 VM。
+// 自举 VM 接 C 那台位置：引擎让位（HMYR_SELF_VM / --self）与默认引擎切换（2027-01-02）。
 //
 // vm-cli 那一套问的是「自举 VM 自己有了命令行入口」；这一套问的是「C 那台肯把
-// 位置让给它」：hmyr（vm/hmyr.c）在 HMYR_SELF_VM 指向 runtime/vm.hmoks 时，自己
-// 只做引导（装 vm.hmoks、跑它的 命令行入口），字节码的解释交给那一台。C 直接跑
+// 位置让给它」：hmyr（vm/hmyr.c）在 HMYR_SELF_VM 指向 runtime/vm.hmoks 时、给了
+// --self 旗标时，或可执行文件旁边/上一级有 runtime/vm.hmoks 时（默认，第十一节），
+// 自己只做引导（装 vm.hmoks、跑它的 命令行入口），字节码的解释交给那一台。C 直接跑
 // 与经引擎跑，同一份目标要给出同一份 stdout 与同一个退出码：
 //   · .hmoks 普通程序（main 的退出码）与带 命令行入口 的程序（argv 透传）；
 //   · .hmoca 源码（种子编成临时 .hmoks，客人看到的 argv[0] 仍是用户敲的源文件）；
 //   · 自举层 runtime/run.hmoks + examples/hello.hmoca；
 //   · 对不上的输入（缺文件、不是字节码）的 stderr 字面与退出码。
+//
+// 这一套的 exe 编在临时目录里，上一级没有 runtime/vm.hmoks，也没设 HMYR_SELF_VM，
+// 所以「直」跑的那一支是「默认查找不到引擎时的回退 C」—— 与旧日的 C 直接同一份行为。
+// 默认查找不查当前目录，因此 cwd 在仓库根也不会让这一套的「直」变成自举 VM；显式
+// 开关 --self / --c、HMYR_C_VM 与默认布局都在第十一节里验。
 //
 // 引擎与客人之间的约定是 argv = (引擎, "--argv0", 客人 argv[0], 装载路径, 参数…)，
 // 见 vm/hmyr.c 跑用户字节码 那一段与 self/vm-cli.hmoca 的头注。
@@ -98,7 +104,7 @@ if (!有编译器) {
     ok("带 命令行入口 与打印 argv[0] 的两个小样都在", !!参 && !!名0, "");
 
     const 净 = { ...process.env };
-    for (const k of ["HMYR_STEPS", "HMYR_GC", "HMYR_MEM_LIMIT", "HMYR_TIER", "HMYR_SELF_VM", "HMYR_SEED"]) delete 净[k];
+    for (const k of ["HMYR_STEPS", "HMYR_GC", "HMYR_MEM_LIMIT", "HMYR_TIER", "HMYR_SELF_VM", "HMYR_SEED", "HMYR_C_VM", "HMYR_OPS"]) delete 净[k];
     const 跑 = (参s, 引擎开) => {
       const env = 引擎开 ? { ...净, HMYR_SELF_VM: 器 } : 净;
       const r = spawnSync(exe, 参s, { cwd: ROOT, encoding: "utf8", timeout: 900000, env });
@@ -306,6 +312,18 @@ if (!有编译器) {
         const 坏 = 嵌跑({ ...净, HMYR_SELF_VM: path.join(临, "no-such-vm.hmoks") });
         ok("嵌入入口看得到 HMYR_SELF_VM（坏引擎路径返 1 且说读不到）",
            坏.码 === 1 && 坏.错.includes("cannot read that bytecode file"), JSON.stringify(坏));
+        // 库入口不参与默认查找（hmyr_运行 没有 argv[0] 可找）：把嵌exe 放进默认布局，
+        // 不设 HMYR_SELF_VM 时仍是 C 那台自己跑（ops 个位数）。
+        const 嵌旁 = path.join(临, "嵌入旁");
+        fs.mkdirSync(path.join(嵌旁, "runtime"), { recursive: true });
+        fs.copyFileSync(嵌exe, path.join(嵌旁, "embed-host.exe"));
+        fs.copyFileSync(器, path.join(嵌旁, "runtime/vm.hmoks"));
+        const 嵌观 = spawnSync(path.join(嵌旁, "embed-host.exe"), [hello路],
+          { cwd: ROOT, encoding: "utf8", timeout: 600000, env: { ...净, HMYR_OPS: "1" } });
+        const 嵌ops = /ops=(\d+)/.exec(String(嵌观.stderr || ""));
+        ok("嵌入入口默认不查 exe 旁/上一级的引擎：仍是 C 那台（码 5、ops 个位数）",
+           嵌观.status === 5 && !!嵌ops && Number(嵌ops[1]) < 100,
+           JSON.stringify({ 码: 嵌观.status, 错: String(嵌观.stderr || "").slice(0, 100) }));
       }
     }
 
@@ -336,9 +354,86 @@ if (!有编译器) {
       ].join("\n"), "utf8");
       const 直数 = 跑([数源], false);
       const 借数 = 跑([数源], true);
-      ok("thr_count 也转手：两边都打印 0、返 0",
-         直数.码 === 0 && 直数.出 === "0\n" && 借数.码 === 直数.码 && 借数.出 === 直数.出,
-         JSON.stringify({ 直数, 借数 }));
+        ok("thr_count 也转手：两边都打印 0、返 0",
+           直数.码 === 0 && 直数.出 === "0\n" && 借数.码 === 直数.码 && 借数.出 === 直数.出,
+           JSON.stringify({ 直数, 借数 }));
+    }
+
+    console.log("十一、默认引擎切换（2027-01-02）：exe 旁/上一级的 runtime/vm.hmoks 自动接手；--c / HMYR_C_VM 回退 C");
+    {
+      // 四份复制出去的 hmyr.exe：exe 旁有引擎、上一级有引擎、旁有坏引擎、没有引擎而
+      // cwd 里有引擎。默认查找只看 exe 旁与上一级，不查 cwd。
+      const 旁 = path.join(临, "默认旁");
+      const 上 = path.join(临, "默认上");
+      const 坏 = path.join(临, "默认坏");
+      const 空 = path.join(临, "默认空");
+      const cwd有 = path.join(临, "默认cwd");
+      for (const d of [旁, 上, 坏, cwd有]) fs.mkdirSync(path.join(d, "runtime"), { recursive: true });
+      fs.mkdirSync(path.join(上, "bin"), { recursive: true });
+      fs.mkdirSync(空, { recursive: true });
+      const 器字节 = fs.readFileSync(器);
+      // Windows 上编译器把 (临, "hmyr") 落成 hmyr.exe（见 src/cc.mjs 编C机器）。
+      const 现成exe = (process.platform === "win32" && fs.existsSync(exe + ".exe")) ? exe + ".exe" : exe;
+      fs.copyFileSync(现成exe, path.join(旁, "hmyr.exe"));
+      fs.writeFileSync(path.join(旁, "runtime/vm.hmoks"), 器字节);
+      fs.copyFileSync(现成exe, path.join(上, "bin/hmyr.exe"));
+      fs.writeFileSync(path.join(上, "runtime/vm.hmoks"), 器字节);
+      fs.copyFileSync(现成exe, path.join(坏, "hmyr.exe"));
+      fs.writeFileSync(path.join(坏, "runtime/vm.hmoks"), "not a vm.hmoks", "utf8");
+      fs.copyFileSync(现成exe, path.join(空, "hmyr.exe"));
+      fs.writeFileSync(path.join(cwd有, "runtime/vm.hmoks"), 器字节);
+      const 旁器 = path.join(旁, "hmyr.exe");
+      const 上器 = path.join(上, "bin/hmyr.exe");
+      const 坏器 = path.join(坏, "hmyr.exe");
+      const 空器 = path.join(空, "hmyr.exe");
+      // HMYR_OPS=1 让 C 那台把外层的步数打到 stderr：hello.hmoks 在 C 上只有几步，
+      // 经自举 VM 是几千步 —— 这是「谁在跑」的现成记号，不另写探针、不写死数字。
+      const 观 = (程序, 参s, cwd, 环境) => {
+        const r = spawnSync(程序, 参s, { cwd, encoding: "utf8", timeout: 900000, env: { ...净, HMYR_OPS: "1", ...(环境 || {}) } });
+        const m = /ops=(\d+)/.exec(String(r.stderr || ""));
+        return { 码: r.status, 出: String(r.stdout || ""), 错: String(r.stderr || ""), ops: m ? Number(m[1]) : -1 };
+      };
+      const 是引擎 = (o) => o.码 === 5 && o.ops > 100;
+      const 是C = (o) => o.码 === 5 && o.ops >= 0 && o.ops < 100;
+      if (hello码) {
+        const 默 = 观(旁器, [hello路], 临);
+        ok("exe 旁的 runtime/vm.hmoks：不设任何开关，默认由自举 VM 跑（码 5、外层 ops 数千）", 是引擎(默), JSON.stringify(默));
+        const 上默 = 观(上器, [hello路], 临);
+        ok("上一级的 runtime/vm.hmoks 也算：默认自举 VM", 是引擎(上默), JSON.stringify(上默));
+        const 空默 = 观(空器, [hello路], 临);
+        ok("旁与上一级都没有 runtime/vm.hmoks：默认回退 C（ops 个位数）", 是C(空默), JSON.stringify(空默));
+        const cwd默 = 观(空器, [hello路], cwd有);
+        ok("默认查找不查当前目录：cwd 有 runtime/vm.hmoks 也仍是回退 C", 是C(cwd默), JSON.stringify(cwd默));
+        const cwd自 = 观(空器, ["--self", hello路], cwd有);
+        ok("--self 单独时照旧查当前目录：cwd 里的 vm.hmoks 被用上", 是引擎(cwd自), JSON.stringify(cwd自));
+        const 环境自 = 观(空器, [hello路], 临, { HMYR_SELF_VM: 器 });
+        ok("HMYR_SELF_VM 显式指定：在空布局里也用上自举 VM", 是引擎(环境自), JSON.stringify(环境自));
+        const envC = 观(旁器, [hello路], 临, { HMYR_C_VM: "1" });
+        ok("HMYR_C_VM=1：旁有引擎也强制回退 C", 是C(envC), JSON.stringify(envC));
+        const envC0 = 观(旁器, [hello路], 临, { HMYR_C_VM: "0" });
+        ok("HMYR_C_VM=0 不算强制：默认仍是自举 VM", 是引擎(envC0), JSON.stringify(envC0));
+        const 旗C = 观(旁器, ["--c", hello路], 临);
+        ok("--c 旗标：强制回退 C", 是C(旗C), JSON.stringify(旗C));
+        const env压环境 = 观(旁器, [hello路], 临, { HMYR_SELF_VM: path.join(临, "no-such-vm.hmoks"), HMYR_C_VM: "1" });
+        ok("HMYR_C_VM 压过 HMYR_SELF_VM（坏引擎路径也不去看）", 是C(env压环境), JSON.stringify(env压环境));
+        const 旗压环境 = 观(空器, ["--c", hello路], 临, { HMYR_SELF_VM: 器 });
+        ok("--c 压过 HMYR_SELF_VM（环境指了引擎也走 C）", 是C(旗压环境), JSON.stringify(旗压环境));
+        const 坏默 = 观(坏器, [hello路], 临);
+        ok("默认查到的是坏引擎：照引擎的路报错、不落回 C（码不是 5、错非空）",
+           坏默.码 !== 5 && 坏默.错.length > 0, JSON.stringify(坏默));
+        const 坏回C = 观(坏器, [hello路], 临, { HMYR_C_VM: "1" });
+        ok("坏引擎布局里 HMYR_C_VM=1：回退 C 照样成功 5", 是C(坏回C), JSON.stringify(坏回C));
+        const 坏旗C = 观(坏器, ["--c", hello路], 临);
+        ok("坏引擎布局里 --c：回退 C 照样成功 5", 是C(坏旗C), JSON.stringify(坏旗C));
+        const 源坏 = 观(坏器, [path.join(ROOT, "examples/hello.hmoca")], ROOT);
+        ok("坏引擎布局里的 .hmoca 源码入口：默认查引擎、报错（不走 C 直接编跑）",
+           源坏.码 !== 5 && 源坏.错.length > 0, JSON.stringify(源坏));
+        const 源旁 = 观(旁器, [path.join(ROOT, "examples/hello.hmoca")], ROOT);
+        ok("exe 旁的引擎布局里 .hmoca 源码入口照常跑出 5", 源旁.码 === 5, JSON.stringify(源旁));
+        const 旗无参 = spawnSync(旁器, ["--c"], { cwd: 临, encoding: "utf8", timeout: 60000, env: 净 });
+        ok("--c 没给目标：用法返 2 且 usage 里列了 --c",
+           旗无参.status === 2 && String(旗无参.stderr).includes("[--c]"), String(旗无参.stderr).slice(0, 120));
+      }
     }
   }
   try { fs.rmSync(临, { recursive: true, force: true }); } catch { /* Windows 上偶尔还被占着 */ }

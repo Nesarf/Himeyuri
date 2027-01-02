@@ -19,6 +19,11 @@
  *
  * Build:  gcc -std=c11 -O2 -o hmyr-vm vm/hmyr.c
  * Run:    ./hmyr-vm program.hmyrb
+ *
+ * Engine: a target runs on the HMYR-written VM (runtime/vm.hmoks) when one sits
+ * beside the binary or one level up; --c or HMYR_C_VM=1 keeps this native engine
+ * (the 自举引擎 block below records the measured cost -- about 84x on a loop --
+ * and the reason for the switch, 2027-01-02).
  */
 
 /* POSIX 特性宏，必须在所有 include 之前 —— 晚一行就不生效。
@@ -6423,10 +6428,32 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
   return (r.tag == T_NUM) ? (int)r.num : 0;
 }
 
-/* 自举引擎：--self 旗标或 HMYR_SELF_VM 指向一份 vm.hmoks（self/vm-cli.hmoca 的字节码）。
- * 旗标优先于环境变量；--self=<路径> 用给的路径，--self 单独时找 runtime/vm.hmoks。设了它时，
- * 用户目标的执行交给自举 VM 来做 —— C 这台只负责引导（把 vm.hmoks 装进来、跑它的
- * 命令行入口），字节码的解释在那一台里。没设时一切照旧，走的还是本机那台。
+/* 自举引擎：默认由 exe 旁边的 runtime/vm.hmoks 接手，HMYR_SELF_VM / --self 显式指定，
+ * HMYR_C_VM=1 / --c 强制本机 C 那台。
+ *
+ * 2027-01-02 默认换人（PLAN vm-self 的引擎切换）：不设任何东西时，只要可执行文件旁边
+ * 或它的上一级有 runtime/vm.hmoks，用户目标的执行就默认交给自举 VM（self/vm-cli.hmoca
+ * 的字节码）—— C 这台只负责引导（把 vm.hmoks 装进来、跑它的 命令行入口），字节码的
+ * 解释在那一台里；找不到就照旧用本机那台（测试、临时 exe 与小机器都落在这一支）。
+ * 默认查找不查当前目录：引擎由 exe 的位置决定，换一个 cwd 不会让同一份程序换一台引擎。
+ *
+ * 显式开关的优先级：--c 或 HMYR_C_VM（存在、非空、非 "0"）强制 C，压过 HMYR_SELF_VM；
+ * 没有强制 C 时，--self=<路径> 用给的路径，HMYR_SELF_VM 用它给的，--self 单独时先看
+ * HMYR_SELF_VM、没有就找 exe 旁/上一级/当前目录的 runtime/vm.hmoks（找不到报
+ * HMYR-詞-009 no self VM）。嵌入入口 hmyr_运行 与 arm 不参与默认查找（库入口没有
+ * argv[0]；arm 那支没有自举引擎），只认 HMYR_SELF_VM。
+ *
+ * 代价（TOOLING「两份实现：哪一份在生产」要的倍数，2027-01-02 在 Windows 上量，
+ * 编 vm/hmyr.c -O3，HMYR_STEPS=2e9、HMYR_MEM_LIMIT=0、HMYR_GC=1）：临时样例
+ * loop.hmoca（200,000 次循环，取模累加）的 .hmoks：C 0.028 s，自举 VM 2.358 s ——
+ * 约 84 倍；走源码入口（种子编 + 执行）：0.040 s 对 2.304 s，约 58 倍（种子编译
+ * 两边共有，故倍数小）；hello.hmoks 这类一步就完的小目标两台都在 0.1 s 以内，分辨
+ * 不出。切换的决定：切了 —— 判据是「C 那台的位置让给 HMYR 写的 VM」这件事本身
+ * （自举的方向），84 倍写在这里；要旧速度与旧的资源/调试开关语义就用 --c 或
+ * HMYR_C_VM=1 回退。调试与资源限一类开关（HMYR_STEPS、HMYR_GC、HMYR_MEM_LIMIT、
+ * HMYR_TRACE、HMYR_CALLS、HMYR_FNCOUNT、HMYR_DEPTH、HMYR_FIELDS、HMYR_MAX_DEPTH …）
+ * 在默认自举 VM 模式里管的是外层解释器（vm.hmoks 那台），不再是用户程序 —— 要旧
+ * 语义就回退 C。
  *
  * 引擎与客人之间的一行约定：引擎的 argv 是
  *   (引擎路径, "--argv0", 客人看到的 argv[0], 目标装载路径, 参数…)
@@ -6439,9 +6466,12 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
 #if !defined(__arm__) && !defined(__ARM_ARCH) && !defined(__aarch64__)
 static char g_自举引擎缓冲[1024];
 static const char *g_自举引擎路 = NULL;
+static int g_强制C引擎 = 0;
+static const char *g_自举引擎查名 = NULL;   /* main 的 argv[0]；嵌入入口保持 NULL */
 
-/* --self 不带路径时找默认的 vm.hmoks：可执行文件旁边、它的上一级、当前目录。 */
-static int 找自举引擎默认(char *buf, size_t cap, const char *argv0) {
+/* 找默认的 vm.hmoks：可执行文件旁边、它的上一级；含当前 时还看当前目录（--self 用
+ * 三处；默认切换只用前两处 —— 引擎由 exe 的位置定，不由 cwd 定）。 */
+static int 找自举引擎默认(char *buf, size_t cap, const char *argv0, int 含当前) {
   char 目录[900];
   snprintf(目录, sizeof 目录, "%s", argv0 ? argv0 : "");
   char *切 = NULL;
@@ -6453,15 +6483,26 @@ static int 找自举引擎默认(char *buf, size_t cap, const char *argv0) {
     snprintf(buf, cap, "%s%c..%cruntime%cvm.hmoks", 目录, '\\', '\\', '\\');
     if (文件在(buf)) return 1;
   }
+  if (!含当前) return 0;
   snprintf(buf, cap, "runtime%cvm.hmoks", '\\');
   if (文件在(buf)) return 1;
   return 0;
 }
 
+static int 强制C引擎(void) {
+  if (g_强制C引擎) return 1;
+  const char *v = getenv("HMYR_C_VM");
+  return v && *v && strcmp(v, "0") != 0;
+}
+
 static const char *自举引擎(void) {
+  if (强制C引擎()) return NULL;
   if (g_自举引擎路 && *g_自举引擎路) return g_自举引擎路;
   const char *e = getenv("HMYR_SELF_VM");
-  return (e && *e) ? e : NULL;
+  if (e && *e) return e;
+  if (g_自举引擎查名 && 找自举引擎默认(g_自举引擎缓冲, sizeof g_自举引擎缓冲, g_自举引擎查名, 0))
+    return g_自举引擎缓冲;
+  return NULL;
 }
 
 static int 引擎步限(const char *目标) {
@@ -6811,12 +6852,17 @@ int main(int argc, char **argv) {
     if (宽参 && 宽数 > 0) { argc = 宽数; argv = 宽参; }
   }
 #endif
-  /* --self[=<vm.hmoks>]：把用户目标的执行交给自举 VM（PLAN vm-self 的引擎开关）。
-   * 给路径就用给的；只写 --self 时先看 HMYR_SELF_VM，没有就找 runtime/vm.hmoks。 */
+  /* 引擎开关（PLAN vm-self）：默认找 exe 旁/上一级的 runtime/vm.hmoks（自举引擎 那
+   * 一段的注释写着完整规则）；--c 强制本机 C 那台；--self[=<vm.hmoks>] 显式交给
+   * 自举 VM —— 给路径就用给的，只写 --self 时先看 HMYR_SELF_VM，没有就找三处。
+   * arm 那支没有自举引擎（见 自举引擎 那一段的 #if），所以也不认引擎旗标：这一段
+   * 只在桌面编进来，arm 下目标就是 argv[1]。 */
+#if !defined(__arm__) && !defined(__ARM_ARCH) && !defined(__aarch64__)
+  g_自举引擎查名 = argv[0];
   if (argc >= 2 && strcmp(argv[1], "--self") == 0) {
     const char *环境 = getenv("HMYR_SELF_VM");
     if (!环境 || !*环境) {
-      if (!找自举引擎默认(g_自举引擎缓冲, sizeof g_自举引擎缓冲, argv[0])) {
+      if (!找自举引擎默认(g_自举引擎缓冲, sizeof g_自举引擎缓冲, argv[0], 1)) {
         fprintf(stderr, "HMYR-詞-009 no self VM: pass --self=<vm.hmoks>, set HMYR_SELF_VM, or put runtime/vm.hmoks beside the program\n");
         return 2;
       }
@@ -6832,10 +6878,20 @@ int main(int argc, char **argv) {
     g_自举引擎路 = argv[1] + 7;
     for (int i = 1; i < argc - 1; i++) argv[i] = argv[i + 1];
     argc--;
+  } else if (argc >= 2 && strcmp(argv[1], "--c") == 0) {
+    g_强制C引擎 = 1;
+    for (int i = 1; i < argc - 1; i++) argv[i] = argv[i + 1];
+    argc--;
   }
+#endif
   if (argc < 2) {
-    fprintf(stderr, "usage: hmyr [--self[=<vm.hmoks>]] program.hmyr [arguments]\n"
-                    "   or: hmyr [--self[=<vm.hmoks>]] program.hmyrb [arguments]\n");
+#if !defined(__arm__) && !defined(__ARM_ARCH) && !defined(__aarch64__)
+    fprintf(stderr, "usage: hmyr [--self[=<vm.hmoks>]] [--c] program.hmyr [arguments]\n"
+                    "   or: hmyr [--self[=<vm.hmoks>]] [--c] program.hmyrb [arguments]\n");
+#else
+    fprintf(stderr, "usage: hmyr program.hmyr [arguments]\n"
+                    "   or: hmyr program.hmyrb [arguments]\n");
+#endif
     return 2;
   }
 #ifdef _WIN32
