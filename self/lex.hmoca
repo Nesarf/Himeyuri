@@ -125,31 +125,43 @@
 // 一次只收四个词，与 JS 那两张表同步：返回 若 定 当 在全部 .hmoca 里作为
 // 独立标识符出现零次，所以不会与既有名字撞。
 函数 关键字归一(词: String) -> String {
-  若 词 == "返回" { 返回 "return" }
-  若 词 == "若" { 返回 "if" }
-  若 词 == "定" { 返回 "let" }
-  若 词 == "当" { 返回 "while" }
-  若 词 == "效果串" { 返回 "effects" }
-  若 词 == "引入" { 返回 "import" }
-  若 词 == "否则" { 返回 "else" }
-  若 词 == "常量" { 返回 "const" }
-  若 词 == "借用" { 返回 "borrow" }
-  若 词 == "拥有" { 返回 "own" }
-  若 词 == "作" { 返回 "as" }
-  若 词 == "托管" { 返回 "managed" }
-  若 词 == "要求" { 返回 "requires" }
-  若 词 == "保证" { 返回 "ensures" }
-  若 词 == "不变式" { 返回 "invariant" }
-  若 词 == "真" { 返回 "true" }
-  若 词 == "假" { 返回 "false" }
-  若 词 == "空" { 返回 "nil" }
-  若 词 == "效果" { 返回 "effect" }
-  若 词 == "函数" { 返回 "fn" }
-  若 词 == "公开" { 返回 "pub" }
-  若 词 == "类型" { 返回 "type" }
-  若 词 == "判" { 返回 "match" }
-  若 词 == "变" { 返回 "var" }
-  若 词 == "区" { 返回 "arena" }
+  // 按长度分桶：25 个词里 1 字 10 个、2 字 13 个、3 字 2 个，先看 len 再在组内比较，
+  // 把每个标识符的整串比较从平均 12 次降到组内的 5~7 次。
+  定 长 = len(词)
+  若 长 == 1 {
+    若 词 == "若" { 返回 "if" }
+    若 词 == "定" { 返回 "let" }
+    若 词 == "当" { 返回 "while" }
+    若 词 == "作" { 返回 "as" }
+    若 词 == "真" { 返回 "true" }
+    若 词 == "假" { 返回 "false" }
+    若 词 == "空" { 返回 "nil" }
+    若 词 == "判" { 返回 "match" }
+    若 词 == "变" { 返回 "var" }
+    若 词 == "区" { 返回 "arena" }
+    返回 词
+  }
+  若 长 == 2 {
+    若 词 == "返回" { 返回 "return" }
+    若 词 == "引入" { 返回 "import" }
+    若 词 == "否则" { 返回 "else" }
+    若 词 == "常量" { 返回 "const" }
+    若 词 == "借用" { 返回 "borrow" }
+    若 词 == "拥有" { 返回 "own" }
+    若 词 == "托管" { 返回 "managed" }
+    若 词 == "要求" { 返回 "requires" }
+    若 词 == "保证" { 返回 "ensures" }
+    若 词 == "效果" { 返回 "effect" }
+    若 词 == "函数" { 返回 "fn" }
+    若 词 == "公开" { 返回 "pub" }
+    若 词 == "类型" { 返回 "type" }
+    返回 词
+  }
+  若 长 == 3 {
+    若 词 == "效果串" { 返回 "effects" }
+    若 词 == "不变式" { 返回 "invariant" }
+    返回 词
+  }
   返回 词
 }
 
@@ -236,13 +248,14 @@
   定 长 = len(s)
   变 j = i
   当 j < 长 {
-    若 s[j] == " " || s[j] == "\t" || s[j] == "\r" {
+    定 c = s[j]
+    若 c == " " || c == "\t" || c == "\r" {
       j = j + 1
-    } 否则 若 s[j] == "\n" && !keep_lines {
+    } 否则 若 c == "\n" && !keep_lines {
       j = j + 1
-    } 否则 若 s[j] == "/" && j + 1 < 长 && s[j + 1] == "/" {
+    } 否则 若 c == "/" && j + 1 < 长 && s[j + 1] == "/" {
       j = skip_to_eol(s, j)
-    } 否则 若 s[j] == "/" && j + 1 < 长 && s[j + 1] == "*" {
+    } 否则 若 c == "/" && j + 1 < 长 && s[j + 1] == "*" {
       j = skip_block(s, j + 2)
     } 否则 {
       返回 j
@@ -259,11 +272,9 @@
 //
 // 128 写成字面量而不是 常量 名字：模块级的 常量 在字节码那条路上不在作用域里，
 // 报的是 HMYR-行-005 没有这个名字（2026-11-02 量出来的，bytecode 那套一红九项）。
-函数 攒(段册: Int, 段: Int, t: Int) {
-  定 新 = 段 + (t,)
-  若 len(新) >= 128 { 返回 {段册: 段册 + (新,), 段: ()} }
-  返回 {段册: 段册, 段: 新}
-}
+//
+// 2027-01-02：攒 那个函数删了 —— tokenize 改循环、补位置 改按行起点之后，
+// 「段满 128 就挪」直接内联在它们的循环里，每步不再进一次函数。
 
 // 取一个范围（元组没有切片语法，所以自己走一遍；只在合并时用，量很小）。
 函数 取范围(段册: Int, i: Int, 末: Int, acc: Int) {
@@ -293,44 +304,92 @@
 }
 
 函数 tokenize(s: String, at: Int, 段册: Int, 段: Int, keep_lines: Bool) {
+  // 每 token 一层递归改成循环：原来的每个 返回 tokenize(...) 都只是换参数继续。
+  // 攒 的「段满 128 就挪进段册」内联在这儿，每步不再进一次函数。
   定 长 = len(s)
-  定 i = skip_trivia(s, at, keep_lines)
-  若 i >= 长 { 返回 {段册: 段册, 段: 段} }
-  若 s[i] == "\n" {
-    // 到这里只能是「保留换行」，不保留的情形已在上面被吃掉
-    定 下 = 攒(段册, 段, {kind: "newline", text: "\n", at: i})
-    返回 tokenize(s, i + 1, 下.段册, 下.段, keep_lines)
-  }
-
-  // r"..." 是一个字符串，不是「标识符 r 加一个字符串」
-  若 (s[i] == "r" || s[i] == "R") && i + 1 < 长 && s[i + 1] == "\"" {
-    定 raw = read_string(s, i + 2, "")
-    定 下 = 攒(段册, 段, {kind: "string", text: raw.text, at: i})
-    返回 tokenize(s, raw.next, 下.段册, 下.段, keep_lines)
-  }
-  若 is_ident_start(s[i]) {
-    定 got = read_ident(s, i, "")
-    定 下 = 攒(段册, 段, {kind: "ident", text: 关键字归一(nfc(got.text)), at: i})
-    返回 tokenize(s, got.next, 下.段册, 下.段, keep_lines)
-  }
-  若 is_digit(s[i]) {
-    若 s[i] == "0" && i + 1 < 长 && (s[i + 1] == "x" || s[i + 1] == "X" || s[i + 1] == "b" || s[i + 1] == "B" || s[i + 1] == "o" || s[i + 1] == "O") {
-      定 based = read_based(s, i + 2, slice(s, i, i + 2))
-      定 下 = 攒(段册, 段, {kind: "int", text: based.text, at: i})
-      返回 tokenize(s, based.next, 下.段册, 下.段, keep_lines)
+  变 册 = 段册
+  变 收 = 段
+  变 段数 = len(收)
+  变 i0 = at
+  当 真 {
+    定 i = skip_trivia(s, i0, keep_lines)
+    若 i >= 长 { 返回 {段册: 册, 段: 收} }
+    定 c = s[i]
+    若 c == "\n" {
+      // 到这里只能是「保留换行」，不保留的情形已在上面被吃掉
+      收 = 收 + ({kind: "newline", text: "\n", at: i},)
+      段数 = 段数 + 1
+      若 段数 >= 128 {
+        册 = 册 + (收,)
+        收 = ()
+        段数 = 0
+      }
+      i0 = i + 1
+    } 否则 若 (c == "r" || c == "R") && i + 1 < 长 && s[i + 1] == "\"" {
+      // r"..." 是一个字符串，不是「标识符 r 加一个字符串」
+      定 raw = read_string(s, i + 2, "")
+      收 = 收 + ({kind: "string", text: raw.text, at: i},)
+      段数 = 段数 + 1
+      若 段数 >= 128 {
+        册 = 册 + (收,)
+        收 = ()
+        段数 = 0
+      }
+      i0 = raw.next
+    } 否则 若 is_ident_start(c) {
+      定 got = read_ident(s, i, "")
+      收 = 收 + ({kind: "ident", text: 关键字归一(nfc(got.text)), at: i},)
+      段数 = 段数 + 1
+      若 段数 >= 128 {
+        册 = 册 + (收,)
+        收 = ()
+        段数 = 0
+      }
+      i0 = got.next
+    } 否则 若 is_digit(c) {
+      若 c == "0" && i + 1 < 长 && (s[i + 1] == "x" || s[i + 1] == "X" || s[i + 1] == "b" || s[i + 1] == "B" || s[i + 1] == "o" || s[i + 1] == "O") {
+        定 based = read_based(s, i + 2, slice(s, i, i + 2))
+        收 = 收 + ({kind: "int", text: based.text, at: i},)
+        段数 = 段数 + 1
+        若 段数 >= 128 {
+          册 = 册 + (收,)
+          收 = ()
+          段数 = 0
+        }
+        i0 = based.next
+      } 否则 {
+        定 got = read_number(s, i, "")
+        收 = 收 + ({kind: "int", text: got.text, at: i},)
+        段数 = 段数 + 1
+        若 段数 >= 128 {
+          册 = 册 + (收,)
+          收 = ()
+          段数 = 0
+        }
+        i0 = got.next
+      }
+    } 否则 若 c == "\"" {
+      定 got = read_string(s, i + 1, "")
+      收 = 收 + ({kind: "string", text: got.text, at: i},)
+      段数 = 段数 + 1
+      若 段数 >= 128 {
+        册 = 册 + (收,)
+        收 = ()
+        段数 = 0
+      }
+      i0 = got.next
+    } 否则 {
+      定 got = read_punct(s, i)
+      收 = 收 + ({kind: "punct", text: got.text, at: i},)
+      段数 = 段数 + 1
+      若 段数 >= 128 {
+        册 = 册 + (收,)
+        收 = ()
+        段数 = 0
+      }
+      i0 = got.next
     }
-    定 got = read_number(s, i, "")
-    定 下 = 攒(段册, 段, {kind: "int", text: got.text, at: i})
-    返回 tokenize(s, got.next, 下.段册, 下.段, keep_lines)
   }
-  若 s[i] == "\"" {
-    定 got = read_string(s, i + 1, "")
-    定 下 = 攒(段册, 段, {kind: "string", text: got.text, at: i})
-    返回 tokenize(s, got.next, 下.段册, 下.段, keep_lines)
-  }
-  定 got = read_punct(s, i)
-  定 下 = 攒(段册, 段, {kind: "punct", text: got.text, at: i})
-  返回 tokenize(s, got.next, 下.段册, 下.段, keep_lines)
 }
 
 // 给每个 token 补上行列。token 本来就带着字符偏移（at），所以这一遍只做一次线性扫描：
@@ -340,21 +399,24 @@
 // 节点都带 line 与 column。self 这一侧以前只有 at，等于只能给字符偏移 —— 那对读的人
 // 没有意义。位置从词法这一层带上，后面的节点才有东西可抄。
 函数 补位置(tokens: Int, 源码: String) {
-  定 源长 = len(源码)
+  // 逐字符走到每个 token 的位置（缓存 换行 与 源码[走]）。原来想按 split 的行
+  // 起点算，但 stage 0 的内置表里没有 split —— 自举层要在它上面跑。
   定 换行 = chr(10)
   定 数 = len(tokens)
   变 段册 = ()
   变 段 = ()
+  变 段数 = 0
   变 行 = 1
   变 列 = 1
   变 看过 = 0
   变 i = 0
   当 i < 数 {
     定 t = tokens[i]
-    定 at = to_int(t.at)
+    定 at = t.at
     变 走 = 看过
-    当 走 < at && 走 < 源长 {
-      若 源码[走] == 换行 {
+    当 走 < at {
+      定 c = 源码[走]
+      若 c == 换行 {
         行 = 行 + 1
         列 = 1
       } 否则 {
@@ -363,13 +425,16 @@
       走 = 走 + 1
     }
     看过 = 走
-    // 这一趟同样是一万三千次，也分块攒 —— 原来这里是 出 = 出 + (...)，第二个平方在它身上。
-    定 攒好 = 攒(段册, 段, {kind: t.kind, text: t.text, at: at, line: 行, column: 列})
-    段册 = 攒好.段册
-    段 = 攒好.段
+    段 = 段 + ({kind: t.kind, text: t.text, at: at, line: 行, column: 列},)
+    段数 = 段数 + 1
+    若 段数 >= 128 {
+      段册 = 段册 + (段,)
+      段 = ()
+      段数 = 0
+    }
     i = i + 1
   }
-  若 len(段) > 0 { 段册 = 段册 + (段,) }
+  若 段数 > 0 { 段册 = 段册 + (段,) }
   返回 归并(段册)
 }
 

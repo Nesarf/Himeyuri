@@ -53,7 +53,8 @@ console.log("一、六份，默认栈下，名字与顺序都与宿主一致");
   // 自己的函数声明（它仍然调用它，因为 trees 被引入了）。
   // 2026-11-05：run 从 65 到 59 —— 六个路径函数搬进 self/paths.hmoca。
   // 2027-01-02 提速：lex 的 read_punct_two 并入 read_punct —— 从 31 到 30。
-  const 期 = { lex: 30, chain: 26, stmt: 10, body: 33, eval: 54, run: 25 };
+  // 同日再改：攒 内联进 tokenize 与 补位置，函数删去 —— 从 30 到 29。
+  const 期 = { lex: 29, chain: 26, stmt: 10, body: 33, eval: 54, run: 25 };
   for (const 名 of Object.keys(期)) {
     const 路 = path.join(ROOT, "self", 名 + ".hmoca");
     const 甲 = 算名(路);

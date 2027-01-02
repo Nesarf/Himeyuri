@@ -111,24 +111,40 @@
 }
 
 函数 collect(tokens: Int, i: Int, depth: Int, paren: Int, acc: Int) {
-  若 i >= len(tokens) { 返回 {line: acc, next: i, end: 真} }
-  定 t = tokens[i]
-  若 is_punct(t, "{") { 返回 collect(tokens, i + 1, depth + 1, paren, acc + (t,)) }
-  若 is_punct(t, "}") {
-    若 depth == 0 { 返回 {line: acc, next: i, end: 真} }
-    返回 collect(tokens, i + 1, depth - 1, paren, acc + (t,))
+  // 循环而不是每 token 一层递归：每步只取一次 t.kind、一次 t.text，
+  // 四个括号判断写成同一个 punct 分支里的 x 比较（原来每步四次 is_punct 调用）。
+  定 数 = len(tokens)
+  变 j = i
+  变 深 = depth
+  变 括 = paren
+  变 收 = acc
+  当 真 {
+    若 j >= 数 { 返回 {line: 收, next: j, end: 真} }
+    定 t = tokens[j]
+    若 t.kind == "punct" {
+      定 x = t.text
+      若 x == "{" {
+        深 = 深 + 1
+      } 否则 若 x == "}" {
+        若 深 == 0 { 返回 {line: 收, next: j, end: 真} }
+        深 = 深 - 1
+      } 否则 若 x == "(" {
+        括 = 括 + 1
+      } 否则 若 x == ")" {
+        若 括 > 0 { 括 = 括 - 1 }
+      }
+      收 = 收 + (t,)
+      j = j + 1
+    } 否则 若 t.kind == "newline" {
+      若 深 == 0 && 括 == 0 && 续行(收) == 假 {
+        返回 {line: 收, next: j + 1, end: 假}
+      }
+      j = j + 1
+    } 否则 {
+      收 = 收 + (t,)
+      j = j + 1
+    }
   }
-  若 is_punct(t, "(") { 返回 collect(tokens, i + 1, depth, paren + 1, acc + (t,)) }
-  若 is_punct(t, ")") {
-    变 p = paren - 1
-    若 p < 0 { p = 0 }
-    返回 collect(tokens, i + 1, depth, p, acc + (t,))
-  }
-  若 t.kind == "newline" {
-    若 depth == 0 && paren == 0 && 续行(acc) == 假 { 返回 {line: acc, next: i + 1, end: 假} }
-    返回 collect(tokens, i + 1, depth, paren, acc)
-  }
-  返回 collect(tokens, i + 1, depth, paren, acc + (t,))
 }
 
 // 一条条读下去，直到体的收尾。空行跳过。
