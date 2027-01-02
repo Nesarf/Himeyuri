@@ -33,7 +33,7 @@ self/ 的 63 份文件：谁管什么
 
 字节码：编译与机器
 ---------
-  vm.hmoca                 1130  用 HMYR 写的字节码机器：第一层是装载。
+  vm.hmoca                 1192  用 HMYR 写的字节码机器：第一层是装载。
   vm-files.hmoca             37  字节码机的文件类七条。
   vm-index.hmoca             40  字节码机的索引与记录十条。
   vm-scalars.hmoca           70  字节码机的标量十七条。

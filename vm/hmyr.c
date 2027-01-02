@@ -22,8 +22,9 @@
  *
  * Engine: a target runs on the HMYR-written VM (runtime/vm.hmoks) when one sits
  * beside the binary or one level up; --c or HMYR_C_VM=1 keeps this native engine
- * (the 自举引擎 block below records the measured cost -- about 84x on a loop --
- * and the reason for the switch, 2027-01-02).
+ * (the 自举引擎 block below records the measured cost -- about 46x on a loop
+ * after the same day's VM dispatch pass, 84x at the switch -- and the reason,
+ * 2027-01-02).
  */
 
 /* POSIX 特性宏，必须在所有 include 之前 —— 晚一行就不生效。
@@ -6445,12 +6446,14 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
  *
  * 代价（TOOLING「两份实现：哪一份在生产」要的倍数，2027-01-02 在 Windows 上量，
  * 编 vm/hmyr.c -O3，HMYR_STEPS=2e9、HMYR_MEM_LIMIT=0、HMYR_GC=1）：临时样例
- * loop.hmoca（200,000 次循环，取模累加）的 .hmoks：C 0.028 s，自举 VM 2.358 s ——
- * 约 84 倍；走源码入口（种子编 + 执行）：0.040 s 对 2.304 s，约 58 倍（种子编译
- * 两边共有，故倍数小）；hello.hmoks 这类一步就完的小目标两台都在 0.1 s 以内，分辨
- * 不出。切换的决定：切了 —— 判据是「C 那台的位置让给 HMYR 写的 VM」这件事本身
- * （自举的方向），84 倍写在这里；要旧速度与旧的资源/调试开关语义就用 --c 或
- * HMYR_C_VM=1 回退。调试与资源限一类开关（HMYR_STEPS、HMYR_GC、HMYR_MEM_LIMIT、
+ * loop.hmoca（200,000 次循环，取模累加）的 .hmoks：切换时 C 0.028 s 对自举 VM
+ * 2.358 s（约 84 倍）；同日自举 VM 本体提速（self/vm.hmoca 的 执行：槽缓存、真值
+ * 内联、分派链拆单条重排）后 C 0.029 s 对 1.336 s（约 46 倍）；走源码入口（种子编
+ * + 执行）：切换时 0.040 s 对 2.304 s（约 58 倍，种子编译两边共有故倍数小），
+ * 提速后 0.066 s 对 1.320 s（约 20 倍）；hello.hmoks 这类一步就完的小目标两台都
+ * 在 0.1 s 以内，分辨不出。切换的决定：切了 —— 判据是「C 那台的位置让给 HMYR 写的
+ * VM」这件事本身（自举的方向），倍数写在这里；要旧速度与旧的资源/调试开关语义就
+ * 用 --c 或 HMYR_C_VM=1 回退。调试与资源限一类开关（HMYR_STEPS、HMYR_GC、HMYR_MEM_LIMIT、
  * HMYR_TRACE、HMYR_CALLS、HMYR_FNCOUNT、HMYR_DEPTH、HMYR_FIELDS、HMYR_MAX_DEPTH …）
  * 在默认自举 VM 模式里管的是外层解释器（vm.hmoks 那台），不再是用户程序 —— 要旧
  * 语义就回退 C。
