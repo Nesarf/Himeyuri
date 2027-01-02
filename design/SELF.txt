@@ -38,6 +38,7 @@ self/ 的 63 份文件：谁管什么
   vm-index.hmoca             40  字节码机的索引与记录十条。
   vm-scalars.hmoca           70  字节码机的标量十七条。
   vm-io.hmoca                50  字节码机的输入、路径、本地化十四条。
+  vm-cli.hmoca               64  字节码机的命令行入口：按 argv 选 main 或 命令行入口，自举 VM 接位置的第一格。
   compile.hmoca             667  HMYR 自己的编译器：AST → 字节码指令。
   compile-number.hmoca      124  数字字面量变成值：尾数、指数、快慢两条路。
   compile-builtins.hmoca    109  哪些名字算内置：一张判断表（CALLB 与 CALLF 的分界）。
