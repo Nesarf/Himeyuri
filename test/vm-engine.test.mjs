@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { loadUnit } from "../src/loader.mjs";
 import { 编译模块, 合并程序 } from "../src/bytecode.mjs";
 import { 写程序 } from "../src/code-file.mjs";
-import { 编C机器, 有C编译器 } from "../src/cc.mjs";
+import { 编C机器, 有C编译器, 平台参数, CC, CC_ARGS } from "../src/cc.mjs";
 import { 写容器 } from "../src/ittgn.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -228,6 +228,103 @@ if (!有编译器) {
       ok("坏容器：两边同字面同码（C 的解容器在引擎之前就拒了）",
          直坏.码 === 1 && 直坏.错.includes("not a container")
          && 借坏.码 === 直坏.码 && 借坏.错 === 直坏.错, JSON.stringify({ 直坏, 借坏 }));
+    }
+
+    console.log("八、--self 旗标：不设环境变量也能切到自举 VM");
+    {
+      const 跑2 = (参s) => {
+        const r = spawnSync(exe, 参s, { cwd: ROOT, encoding: "utf8", timeout: 900000, env: 净 });
+        return { 码: r.status, 出: String(r.stdout || ""), 错: String(r.stderr || "") };
+      };
+      if (hello码) {
+        const 直 = 跑2([hello路]);
+        const 借 = 跑2(["--self", hello路]);
+        ok("--self（默认找 runtime/vm.hmoks）与 C 直接同码同输出",
+           直.码 === 5 && 借.码 === 直.码 && 借.出 === 直.出, JSON.stringify({ 直, 借 }));
+      }
+      {
+        const 直 = 跑2(["examples/hello.hmoca"]);
+        const 借 = 跑2(["--self=runtime/vm.hmoks", "examples/hello.hmoca"]);
+        ok("--self=runtime/vm.hmoks 跑 .hmoca 源码：同码 5、同 stdout（空）",
+           直.码 === 5 && 借.码 === 直.码 && 借.出 === 直.出, JSON.stringify({ 直, 借 }));
+      }
+      if (参) {
+        const 直 = 跑2([参.码路, "foo"]);
+        const 借 = 跑2(["--self", 参.码路, "foo"]);
+        ok("--self 带参数：args 2 foo / 3 两边相同",
+           直.码 === 3 && 直.出 === "args 2 foo\n" && 借.码 === 直.码 && 借.出 === 直.出, JSON.stringify({ 直, 借 }));
+      }
+      {
+        const 缺 = 跑2(["--self=no-such-vm.hmoks", "examples/hello.hmoca"]);
+        ok("--self= 指向的引擎读不到：返 1 且说 cannot read that bytecode file",
+           缺.码 === 1 && 缺.错.includes("cannot read that bytecode file"), JSON.stringify(缺));
+        const 无 = 跑2(["--self"]);
+        ok("--self 没给目标：用法返 2", 无.码 === 2 && 无.错.includes("usage: hmyr [--self"), JSON.stringify(无));
+        const 空 = 跑2(["--self="]);
+        ok("--self= 空路径：返 2 并说缺路径", 空.码 === 2 && 空.错.includes("--self= needs the path"), JSON.stringify(空));
+      }
+      {
+        // 找不到默认引擎的处境：cwd 移到临时目录（里面没有 runtime/vm.hmoks），
+        // exe 在临目录下（没有 runtime/），也没有环境变量。
+        const 空目录 = path.join(临, "emptycwd");
+        fs.mkdirSync(空目录, { recursive: true });
+        const r = spawnSync(exe, ["--self", path.join(ROOT, "examples/hello.hmoca")],
+          { cwd: 空目录, encoding: "utf8", timeout: 600000, env: 净 });
+        const 码 = r.status, 错 = String(r.stderr || "");
+        ok("--self 找不到默认引擎时报 no self VM、返 2", 码 === 2 && 错.includes("no self VM"), JSON.stringify({ 码, 错 }));
+      }
+    }
+
+    console.log("九、嵌入入口 hmyr_运行 也经引擎");
+    {
+      const 宿主源 = path.join(临, "embed_main.c");
+      fs.writeFileSync(宿主源, [
+        "#include <stdio.h>",
+        "#include \"hmyr-port.h\"",
+        "int main(int argc, char **argv) {",
+        "  if (argc < 2) { fprintf(stderr, \"usage: embed-host program.hmoks\\n\"); return 2; }",
+        "  char *参[1] = { argv[1] };",
+        "  return hmyr_运行(argv[1], 1, 参);",
+        "}",
+        "",
+      ].join("\n"), "utf8");
+      const 嵌exe = path.join(临, "embed-host.exe");
+      const 编嵌 = spawnSync(CC, [...CC_ARGS, "-std=c11", "-O2", "-Wall", ...平台参数(), "-DHMYR_LIB",
+        "-I", path.join(ROOT, "vm"), "-o", 嵌exe, 宿主源, path.join(ROOT, "vm/hmyr.c"), "-lm"],
+        { encoding: "utf8" });
+      ok("嵌入宿主（-DHMYR_LIB）编得出来", 编嵌.status === 0, String(编嵌.stderr).slice(0, 300));
+      if (编嵌.status === 0 && hello码) {
+        const 嵌跑 = (e) => {
+          const r = spawnSync(嵌exe, [hello路], { cwd: ROOT, encoding: "utf8", timeout: 600000, env: e });
+          return { 码: r.status, 出: String(r.stdout || ""), 错: String(r.stderr || "") };
+        };
+        const 直 = 嵌跑(净);
+        const 借 = 嵌跑({ ...净, HMYR_SELF_VM: 器 });
+        ok("hmyr_运行 直接跑 hello.hmoks 是 5", 直.码 === 5, JSON.stringify(直));
+        ok("设 HMYR_SELF_VM 后 hmyr_运行 同码同输出（嵌入入口也交给自举 VM）",
+           借.码 === 直.码 && 借.出 === 直.出, JSON.stringify(借));
+        const 坏 = 嵌跑({ ...净, HMYR_SELF_VM: path.join(临, "no-such-vm.hmoks") });
+        ok("嵌入入口看得到 HMYR_SELF_VM（坏引擎路径返 1 且说读不到）",
+           坏.码 === 1 && 坏.错.includes("cannot read that bytecode file"), JSON.stringify(坏));
+      }
+    }
+
+    console.log("十、线程内置：自举 VM 还没做，这是它自己明说的边界");
+    {
+      const 线程源 = path.join(临, "threadsprog.hmoca");
+      fs.writeFileSync(线程源, [
+        "函数 main() -> Int 效果串(thread) {",
+        "  定 手 = thr_spawn(\"(fn work() -> Int { 1 })\", \"work\")",
+        "  定 果 = thr_join(手, 5000)",
+        "  返回 0",
+        "}",
+        "",
+      ].join("\n"), "utf8");
+      const 直 = 跑([线程源], false);
+      const 借 = 跑([线程源], true);
+      ok("C 那台自己跑线程样例是通的（返 0）", 直.码 === 0, JSON.stringify(直));
+      ok("自举 VM 里 thr_spawn 还不认（返 1、说「还不认这个内置：thr_spawn」）",
+         借.码 === 1 && 借.错.includes("还不认这个内置：thr_spawn"), JSON.stringify(借));
     }
   }
   try { fs.rmSync(临, { recursive: true, force: true }); } catch { /* Windows 上偶尔还被占着 */ }

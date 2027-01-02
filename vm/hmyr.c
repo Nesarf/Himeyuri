@@ -6423,7 +6423,8 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
   return (r.tag == T_NUM) ? (int)r.num : 0;
 }
 
-/* 自举引擎：HMYR_SELF_VM 指向一份 vm.hmoks（self/vm-cli.hmoca 的字节码）。设了它时，
+/* 自举引擎：--self 旗标或 HMYR_SELF_VM 指向一份 vm.hmoks（self/vm-cli.hmoca 的字节码）。
+ * 旗标优先于环境变量；--self=<路径> 用给的路径，--self 单独时找 runtime/vm.hmoks。设了它时，
  * 用户目标的执行交给自举 VM 来做 —— C 这台只负责引导（把 vm.hmoks 装进来、跑它的
  * 命令行入口），字节码的解释在那一台里。没设时一切照旧，走的还是本机那台。
  *
@@ -6436,7 +6437,29 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
  * 解释器套解释器两样都不够 —— 没设 HMYR_STEPS 时步限给到认的最大一档（2e9），
  * 没设 HMYR_MEM_LIMIT / HMYR_TIER 时把内存限放开；用户给了就照给的来。 */
 #if !defined(__arm__) && !defined(__ARM_ARCH) && !defined(__aarch64__)
+static char g_自举引擎缓冲[1024];
+static const char *g_自举引擎路 = NULL;
+
+/* --self 不带路径时找默认的 vm.hmoks：可执行文件旁边、它的上一级、当前目录。 */
+static int 找自举引擎默认(char *buf, size_t cap, const char *argv0) {
+  char 目录[900];
+  snprintf(目录, sizeof 目录, "%s", argv0 ? argv0 : "");
+  char *切 = NULL;
+  for (char *p = 目录; *p; p++) if (*p == '/' || *p == '\\') 切 = p;
+  if (切) {
+    *切 = 0;
+    snprintf(buf, cap, "%s%cruntime%cvm.hmoks", 目录, '\\', '\\');
+    if (文件在(buf)) return 1;
+    snprintf(buf, cap, "%s%c..%cruntime%cvm.hmoks", 目录, '\\', '\\', '\\');
+    if (文件在(buf)) return 1;
+  }
+  snprintf(buf, cap, "runtime%cvm.hmoks", '\\');
+  if (文件在(buf)) return 1;
+  return 0;
+}
+
 static const char *自举引擎(void) {
+  if (g_自举引擎路 && *g_自举引擎路) return g_自举引擎路;
   const char *e = getenv("HMYR_SELF_VM");
   return (e && *e) ? e : NULL;
 }
@@ -6788,9 +6811,31 @@ int main(int argc, char **argv) {
     if (宽参 && 宽数 > 0) { argc = 宽数; argv = 宽参; }
   }
 #endif
+  /* --self[=<vm.hmoks>]：把用户目标的执行交给自举 VM（PLAN vm-self 的引擎开关）。
+   * 给路径就用给的；只写 --self 时先看 HMYR_SELF_VM，没有就找 runtime/vm.hmoks。 */
+  if (argc >= 2 && strcmp(argv[1], "--self") == 0) {
+    const char *环境 = getenv("HMYR_SELF_VM");
+    if (!环境 || !*环境) {
+      if (!找自举引擎默认(g_自举引擎缓冲, sizeof g_自举引擎缓冲, argv[0])) {
+        fprintf(stderr, "HMYR-詞-009 no self VM: pass --self=<vm.hmoks>, set HMYR_SELF_VM, or put runtime/vm.hmoks beside the program\n");
+        return 2;
+      }
+      g_自举引擎路 = g_自举引擎缓冲;
+    }
+    for (int i = 1; i < argc - 1; i++) argv[i] = argv[i + 1];
+    argc--;
+  } else if (argc >= 2 && strncmp(argv[1], "--self=", 7) == 0) {
+    if (!argv[1][7]) {
+      fprintf(stderr, "HMYR-詞-009 --self= needs the path to a vm.hmoks\n");
+      return 2;
+    }
+    g_自举引擎路 = argv[1] + 7;
+    for (int i = 1; i < argc - 1; i++) argv[i] = argv[i + 1];
+    argc--;
+  }
   if (argc < 2) {
-    fprintf(stderr, "usage: hmyr program.hmyr [arguments]\n"
-                    "   or: hmyr program.hmyrb [arguments]\n");
+    fprintf(stderr, "usage: hmyr [--self[=<vm.hmoks>]] program.hmyr [arguments]\n"
+                    "   or: hmyr [--self[=<vm.hmoks>]] program.hmyrb [arguments]\n");
     return 2;
   }
 #ifdef _WIN32
