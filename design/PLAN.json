@@ -422,11 +422,11 @@
     }
   },
   "status": {
-    "summary": "十七个目标里十三个的判据跑过并通过；一个 open（vm-self 的三样缺已补齐，只剩接 C 位置与速度差）；两条 blocked（rebuild 还等 HMYR 在 Yunooka 里跑起来与它自己构建自己；host-c-java 与 LANGS 的「不迁」决定相抵）；项目级那一条是自举与成熟度本身，还在走。",
-    "asOf": "2026-12-31",
+    "summary": "十七个目标里十四个的判据跑过并通过（vm-self 在 2027-01-02 默认引擎切换后置 done）；没有 open 的；两条 blocked（rebuild 还等 Yunooka 里的真 HMYR 全量与倒回重建；host-c-java 与 LANGS 的「不迁」决定相抵）；项目级那一条是自举与成熟度本身，还在走。",
+    "asOf": "2027-01-02",
     "metrics": {
-      "goalsDone": 13,
-      "goalsOpen": 1,
+      "goalsDone": 14,
+      "goalsOpen": 0,
       "goalsActive": 1,
       "goalsBlocked": 2
     }
