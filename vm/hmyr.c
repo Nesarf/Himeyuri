@@ -22,9 +22,9 @@
  *
  * Engine: a target runs on the HMYR-written VM (runtime/vm.hmoks) when one sits
  * beside the binary or one level up; --c or HMYR_C_VM=1 keeps this native engine
- * (the 自举引擎 block below records the measured cost -- about 39x on a loop
- * after the instruction-set pass, the value-less if/while pass and the VM
- * dispatch pass, 84x at the switch -- and the reason, 2027-01-02).
+ * (the 自举引擎 block below records the measured cost -- about 32x on a loop
+ * after the block-compare, instruction-set, value-less if/while and VM
+ * dispatch passes, 84x at the switch -- and the reason, 2027-01-02).
  */
 
 /* POSIX 特性宏，必须在所有 include 之前 —— 晚一行就不生效。
@@ -1596,7 +1596,7 @@ enum {
   OP_NEG, OP_NOT, OP_POP, OP_RECORD, OP_RET, OP_STORE, OP_SUB, OP_TUPLE,
   /* 新指令追加在末尾，旧号不动 —— 与 src/code-file.mjs 的 操作码表 同一规矩。
    * 插在中间的样子不是「读不懂」，而是整段错位（offset 27185 那次就是它）。 */
-  OP_CALLM, OP_SETGLOBAL, OP_INC, OP_DEC
+  OP_CALLM, OP_SETGLOBAL, OP_INC, OP_DEC, OP_EQ_IMM, OP_NE_IMM, OP_LT_IMM, OP_LE_IMM, OP_GT_IMM, OP_GE_IMM
 };
 
 static const char *op_names[] = {
@@ -1604,7 +1604,7 @@ static const char *op_names[] = {
   "字段", "大等", "全域取", "大", "索引", "跳", "假跳", "假跳留",
   "真跳", "真跳留", "小等", "取", "小", "余", "乘", "不等",
   "负", "非", "弃", "记录", "返回", "存", "减", "组",
-  "调方法", "全域存", "自增", "自减"
+  "调方法", "全域存", "自增", "自减", "等立", "不等立", "小立", "小等立", "大立", "大等立"
 };
 
 typedef struct {
@@ -1853,6 +1853,8 @@ static void 读一条(Reader *r, Ins *out) {
      * 这一句与 read_value 里那条「out 为 NULL 就不造」是一对。 */
     case OP_CONST: read_value(r, out ? &in->val : NULL); break;
     case OP_LOAD: case OP_ASSIGN: case OP_INC: case OP_DEC: in->a = rd_u16(r); break;
+    case OP_EQ_IMM: case OP_NE_IMM: case OP_LT_IMM: case OP_LE_IMM: case OP_GT_IMM: case OP_GE_IMM:
+      in->a = rd_u16(r); read_value(r, out ? &in->val : NULL); break;
     case OP_STORE: in->a = rd_u16(r); in->b = rd_u8(r); break;
     case OP_GLOBAL: case OP_FIELD: case OP_SETGLOBAL: {
       /* 名字只留偏移：长度与码元都能从字节流当场取（名长 读的就是长度那两字节）。 */
@@ -5460,6 +5462,34 @@ static Value run_func(Func *f, Value *args, int nargs) {
         }
         pc++; break;
       }
+      /* 槽与字面量比较（2027-01-02 底层优先·指令集续）：槽值立刻面数，压布尔。
+       * 语义照 OP_EQ/NE/LT/LE/GT/GE（values_equal、数值/串比较、NaN 的 能比 规则）。 */
+      case OP_EQ_IMM: case OP_NE_IMM: case OP_LT_IMM: case OP_LE_IMM: case OP_GT_IMM: case OP_GE_IMM: {
+        if ((uint32_t)in->a >= (uint32_t)f->nslots) {
+          char *m = g_诊m;
+          snprintf(m, sizeof g_诊m, "load from slot %lld, but this function has %u", (long long)in->a, (unsigned)f->nslots);
+          fail("HMYR-行-010", m);
+          FRAME_RET(v_null());
+        }
+        Value a = slots[in->a];
+        if (in->op == OP_EQ_IMM) { push(v_bool(values_equal(a, in->val))); pc++; break; }
+        if (in->op == OP_NE_IMM) { push(v_bool(!values_equal(a, in->val))); pc++; break; }
+        Value b = in->val;
+        int c = 0;
+        int 能比 = 1;
+        if (a.tag == T_NUM && b.tag == T_NUM) {
+          if (a.num != a.num || b.num != b.num) 能比 = 0;
+          c = (a.num < b.num) ? -1 : (a.num > b.num ? 1 : 0);
+        } else if (a.tag == T_STR && b.tag == T_STR) c = str_cmp(a, b);
+        else { fail("HMYR-行-014", "cannot compare those two values"); FRAME_RET(v_null()); }
+        int r = 0;
+        if (!能比) r = 0;
+        else if (in->op == OP_LT_IMM) r = c < 0;
+        else if (in->op == OP_LE_IMM) r = c <= 0;
+        else if (in->op == OP_GT_IMM) r = c > 0;
+        else r = c >= 0;
+        push(v_bool(r)); pc++; break;
+      }
       case OP_POP: pop(); pc++; break;
       case OP_GLOBAL: {
         Value 值;
@@ -6478,10 +6508,10 @@ static int run_bytecode(const char *path, const char *argv0, int nrest, char **r
  * 编 vm/hmyr.c -O3，HMYR_STEPS=2e9、HMYR_MEM_LIMIT=0、HMYR_GC=1）：临时样例
  * loop.hmoca（200,000 次循环，取模累加）的 .hmoks：切换时 C 0.028 s 对自举 VM
  * 2.358 s（约 84 倍）；本体提速后 C 0.029 s 对 1.336 s（约 46 倍）；若/当 无值版后
- * C 0.029 s 对 1.30 s（约 45 倍）；指令集 自增/自减（一条替 取/常量/加/赋值）后
- * C 0.023 s 对 0.93 s（约 39 倍）；源码入口：切换 0.040 / 2.304 s（约 58 倍）、
- * 本体提速后 0.066 / 1.320 s（约 20 倍）、若/当 后 0.040 / 1.28 s（约 32 倍）、
- * 指令集后 0.034 / 0.95 s（约 27 倍）；hello.hmoks 这类一步就完的小目标两台都在 0.1 s 以内，分辨不出。切换的决定：切了 —— 判据是「C 那台的位置让给 HMYR 写的
+ * C 0.029 s 对 1.30 s（约 45 倍）；指令集 自增/自减 后 C 0.023 s 对 0.93 s（约 39 倍）；
+ * 比较立 六条（取 + 常量 + 比较 三条合一条）后 C 0.022 s 对 0.68 s（约 32 倍）。源码
+ * 入口：切换 0.040 / 2.304 s（约 58 倍）、本体提速后 0.066 / 1.320 s（约 20 倍）、
+ * 若/当 后 0.040 / 1.28 s（约 32 倍）、指令集后 0.034 / 0.95 s（约 27 倍）、比较立后 0.031 / 0.692 s（约 22 倍）；hello.hmoks 这类一步就完的小目标两台都在 0.1 s 以内，分辨不出。切换的决定：切了 —— 判据是「C 那台的位置让给 HMYR 写的
  * VM」这件事本身（自举的方向），倍数写在这里；要旧速度与旧的资源/调试开关语义就
  * 用 --c 或 HMYR_C_VM=1 回退。调试与资源限一类开关（HMYR_STEPS、HMYR_GC、HMYR_MEM_LIMIT、
  * HMYR_TRACE、HMYR_CALLS、HMYR_FNCOUNT、HMYR_DEPTH、HMYR_FIELDS、HMYR_MAX_DEPTH …）

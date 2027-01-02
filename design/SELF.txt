@@ -33,16 +33,16 @@ self/ 的 63 份文件：谁管什么
 
 字节码：编译与机器
 ---------
-  vm.hmoca                 1200  用 HMYR 写的字节码机器：第一层是装载。
+  vm.hmoca                 1241  用 HMYR 写的字节码机器：第一层是装载。
   vm-files.hmoca             37  字节码机的文件类七条。
   vm-index.hmoca             40  字节码机的索引与记录十条。
   vm-scalars.hmoca           70  字节码机的标量十七条。
   vm-io.hmoca                50  字节码机的输入、路径、本地化十四条。
   vm-cli.hmoca               89  字节码机的命令行入口：按 argv 选 main 或 命令行入口，自举 VM 接位置的第一格。
-  compile.hmoca             724  HMYR 自己的编译器：AST → 字节码指令。
+  compile.hmoca             752  HMYR 自己的编译器：AST → 字节码指令。
   compile-number.hmoca      124  数字字面量变成值：尾数、指数、快慢两条路。
   compile-builtins.hmoca    109  哪些名字算内置：一张判断表（CALLB 与 CALLF 的分界）。
-  pack.hmoca                507  HMYR 自己把程序打成 .hmyrb。
+  pack.hmoca                520  HMYR 自己把程序打成 .hmyrb。
 
 加载与入口
 -----
@@ -169,7 +169,7 @@ the program ran for too long without finishing）。手工检查没做完就动�
   vm.hmoca 是 817 行、26 个函数。最大的 执行 240 行、内置的 130、装载 45。
 
 按那条上界（一个函数是不是比它所属的模块还大）：两个都不到一半，而且它们的分支
-是「同一件事的很多种情况」—— 求调用 是内置分派，执行 是三十六条操作码的分派 ——
+是「同一件事的很多种情况」—— 求调用 是内置分派，执行 是四十二条操作码的分派 ——
 而不是「几件不相干的事挤在一起」。前者拆不开，后者才是过载。
 
 另外量了一件事，因为它正是 manifest 那次过载的成因：这两个函数内部有没有重复的

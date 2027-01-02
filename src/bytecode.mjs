@@ -254,6 +254,13 @@ const 编译函数 = (decl, 契约) => {
           码[完].a = 码.length;
           return;
         }
+        // 槽与字面量比较：槽号 + 字面量合成一条「…立」指令（取 + 常量 + 比较 三条）。
+        const 立 = 比较立码[n.op];
+        if (立) {
+          const 左槽 = n.left && n.left.kind === "名" ? 查(n.left.name) : null;
+          const 右字 = n.right && n.right.kind === "字" ? n.right : null;
+          if (左槽 && 右字 && (右字.type === "int" || 右字.type === "string")) { 发(立, 左槽.槽, 右字.value); return; }
+        }
         表达(n.left);
         表达(n.right);
         发(二元运算[n.op] || (() => { throw new 编译错("不认的二元运算：" + n.op); })());
@@ -423,6 +430,9 @@ const 编译函数 = (decl, 契约) => {
     if (!值.right || 值.right.kind !== "字" || 值.right.type !== "int" || 值.right.value !== 1) return "";
     return 值.op === "+" ? "自增" : "自减";
   };
+  // 槽与字面量比较的指令名（2027-01-02 底层优先·指令集续）：取、常量、比较 三条合成
+  // 一条「…立」。判据与 self/compile.hmoca 的 比较立码 同一份；字面量只认 int 与 string。
+  const 比较立码 = { "==": "等立", "!=": "不等立", "<": "小立", "<=": "小等立", ">": "大立", ">=": "大等立" };
 
   // ---- 语句：默认不往栈上留东西；留值 = true 时，最后一条表达式语句的值留在栈上 ----
   //

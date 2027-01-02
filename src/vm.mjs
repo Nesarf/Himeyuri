@@ -251,6 +251,16 @@ export class 虚拟机 {
         case "小等": { const b = 弹(), a = 弹(); 压(数.有序(a, b) && this.比(a, b) <= 0); pc++; break; }
         case "大": { const b = 弹(), a = 弹(); 压(this.比(a, b) > 0); pc++; break; }
         case "大等": { const b = 弹(), a = 弹(); 压(数.有序(a, b) && this.比(a, b) >= 0); pc++; break; }
+        // 槽与字面量比较（2027-01-02 底层优先·指令集续）：槽值对立即数比，压布尔。
+        // 语义逐条照抄上面 等/不等/小/小等/大/大等 的写法（包括 数.有序 的先后）。
+        // 立即数若是串，也要像 常量 那样落到选定的那种底上（码元串模式；漏了这一步的
+        // 症状是「cannot compare "5" with 0」）。
+        case "等立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(this.相等(a, b)); pc++; break; }
+        case "不等立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(!this.相等(a, b)); pc++; break; }
+        case "小立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(this.比(a, b) < 0); pc++; break; }
+        case "小等立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(数.有序(a, b) && this.比(a, b) <= 0); pc++; break; }
+        case "大立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(this.比(a, b) > 0); pc++; break; }
+        case "大等立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(数.有序(a, b) && this.比(a, b) >= 0); pc++; break; }
         case "跳": pc = 指令.a; break;
         case "假跳": if (!真(弹(), this.文)) pc = 指令.a; else pc++; break;
         case "真跳": if (真(弹(), this.文)) pc = 指令.a; else pc++; break;

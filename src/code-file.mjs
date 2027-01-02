@@ -28,14 +28,17 @@ export const 操作码表 = [
   "加", "赋值", "布尔", "调内置", "调函数", "常量", "除", "等", "字段", "大等",
   "全域取", "大", "索引", "跳", "假跳", "假跳留", "真跳", "真跳留", "小等",
   "取", "小", "余", "乘", "不等", "负", "非", "弃", "记录", "返回", "存",
-  "减", "组", "调方法", "全域存", "自增", "自减",
+  "减", "组", "调方法", "全域存", "自增", "自减", "等立", "不等立", "小立", "小等立",
+  "大立", "大等立",
 ];
 
 export const 码 = new Map(操作码表.map((名, i) => [名, i]));
 
-// 立即数的形状：none | u16 | u32 | name | slot | store | record | call | value | tuple
+// 立即数的形状：none | u16 | u32 | name | slot | store | record | call | value | tuple | slotvalue
+// （slotvalue = 2027-01-02 给「槽与字面量比较」六条加的：u16 槽号 + 值）
 export const 立即数形状 = {
   常量: "value", 取: "u16", 存: "store", 赋值: "u16", 自增: "u16", 自减: "u16", 弃: "none",
+  等立: "slotvalue", 不等立: "slotvalue", 小立: "slotvalue", 小等立: "slotvalue", 大立: "slotvalue", 大等立: "slotvalue",
   全域取: "name", 布尔: "none", 负: "none", 非: "none",
   加: "none", 减: "none", 乘: "none", 除: "none", 余: "none",
   等: "none", 不等: "none", 小: "none", 小等: "none", 大: "none", 大等: "none",
@@ -153,6 +156,7 @@ export const 写程序 = (程序) => {
         for (const 名 of 名册) w.串(名);
       } else if (形 === "call") { w.串(指令.a); w.u16(指令.b); }
       else if (形 === "value") w.值(指令.a);
+      else if (形 === "slotvalue") { w.u16(指令.a); w.值(指令.b); }
     }
   }
   w.u16(程序.全局册.length);
@@ -200,6 +204,7 @@ export const 读程序 = (字节, 工厂) => {
         指令.a = 名册;
       } else if (形 === "call") { 指令.a = r.串(); 指令.b = r.u16(); }
       else if (形 === "value") 指令.a = r.值(元组工厂, 记录工厂);
+      else if (形 === "slotvalue") { 指令.a = r.u16(); 指令.b = r.值(元组工厂, 记录工厂); }
       码列.push(指令);
     }
     函数族.set(名, { 名, 参数量, 槽数, 效果, 码: 码列 });

@@ -205,6 +205,12 @@ enum 指令 {
     常量值(u32),
     自增(u32),
     自减(u32),
+    等立(u32, u32),
+    不等立(u32, u32),
+    小立(u32, u32),
+    小等立(u32, u32),
+    大立(u32, u32),
+    大等立(u32, u32),
 }
 
 const 错_除零: i32 = 1;
@@ -1695,6 +1701,92 @@ fn 执行到停(机: &mut 机, 函数们: &[函数], 码: &[指令], 串表: &[u
                     break;
                 }
                 机.槽[i] = 值::数(x - 1.0);
+                pc += 1;
+            }
+            指令::等立(a, idx) | 指令::不等立(a, idx) => {
+                let i = a as usize;
+                if i >= 机.槽.len() {
+                    机.停机 = Some(错_槽越界);
+                    break;
+                }
+                let va = 机.槽[i];
+                let vb = match 机.字面池.get(idx as usize).copied() {
+                    Some(v) => v,
+                    None => {
+                        机.停机 = Some(错_越界);
+                        break;
+                    }
+                };
+                let r = 相等(机, va, vb);
+                机.栈.push(值::布尔(if matches!(码[起 + pc], 指令::等立(..)) { r } else { !r }));
+                pc += 1;
+            }
+            指令::小立(a, idx) | 指令::大立(a, idx) | 指令::小等立(a, idx) | 指令::大等立(a, idx) => {
+                let i = a as usize;
+                if i >= 机.槽.len() {
+                    机.停机 = Some(错_槽越界);
+                    break;
+                }
+                let va = 机.槽[i];
+                let vb = match 机.字面池.get(idx as usize).copied() {
+                    Some(v) => v,
+                    None => {
+                        机.停机 = Some(错_越界);
+                        break;
+                    }
+                };
+                let 运算 = 码[起 + pc];
+                if let (值::串(ha), 值::串(hb)) = (va, vb) {
+                    let mut 比 = 0i32;
+                    if let (Some(Some(堆对象::串(sa))), Some(Some(堆对象::串(sb)))) = (
+                        机.堆.槽.get(ha.0 as usize),
+                        机.堆.槽.get(hb.0 as usize),
+                    ) {
+                        let n = sa.len().min(sb.len());
+                        let mut i = 0;
+                        while i < n {
+                            if sa[i] < sb[i] {
+                                比 = -1;
+                                break;
+                            }
+                            if sa[i] > sb[i] {
+                                比 = 1;
+                                break;
+                            }
+                            i += 1;
+                        }
+                        if 比 == 0 {
+                            比 = if sa.len() < sb.len() {
+                                -1
+                            } else if sa.len() > sb.len() {
+                                1
+                            } else {
+                                0
+                            };
+                        }
+                    }
+                    let r = match 运算 {
+                        指令::小立(..) => 比 < 0,
+                        指令::大立(..) => 比 > 0,
+                        指令::小等立(..) => 比 <= 0,
+                        _ => 比 >= 0,
+                    };
+                    机.栈.push(值::布尔(r));
+                    pc += 1;
+                    continue;
+                }
+                let x = 机.数(va);
+                let y = 机.数(vb);
+                if 机.停机.is_some() {
+                    break;
+                }
+                let r = match 运算 {
+                    指令::小立(..) => x < y,
+                    指令::大立(..) => x > y,
+                    指令::小等立(..) => x <= y,
+                    _ => x >= y,
+                };
+                机.栈.push(值::布尔(r));
                 pc += 1;
             }
             指令::非 => {
