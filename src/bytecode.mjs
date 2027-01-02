@@ -223,7 +223,23 @@ const 编译函数 = (decl, 契约) => {
   };
   const 进层 = () => 层批.push(new Map());
   const 出层 = () => 层批.pop();
-  const 发 = (op, a, b) => { 码.push({ op, a, b }); return 码.length - 1; };
+  const 发 = (op, a, b, c) => { 码.push({ op, a, b, c }); return 码.length - 1; };
+  // 条件跳（2027-01-02 底层优先·指令集续二）：条件若是「槽 比较 字面量」（判据同 比较立码），
+  // 连同后面的 假跳 合成一条「…立跳」——比较为假就跳。交回 {位, 用c}：回填时
+  // 用c 为真改 .c，否则改 .a（普通 假跳）。
+  const 比较跳码 = { "==": "等立跳", "!=": "不等立跳", "<": "小立跳", "<=": "小等立跳", ">": "大立跳", ">=": "大等立跳" };
+  const 条件跳 = (条件) => {
+    if (条件 && 条件.kind === "二元" && 比较跳码[条件.op]) {
+      const 左槽 = 条件.left && 条件.left.kind === "名" ? 查(条件.left.name) : null;
+      const 右字 = 条件.right && 条件.right.kind === "字" ? 条件.right : null;
+      if (左槽 && 右字 && (右字.type === "int" || 右字.type === "string")) {
+        return { 位: 发(比较跳码[条件.op], 左槽.槽, 右字.value, -1), 用c: true };
+      }
+    }
+    表达(条件);
+    return { 位: 发("假跳", -1), 用c: false };
+  };
+  const 回填 = (跳, 目标) => { if (跳.用c) 码[跳.位].c = 目标; else 码[跳.位].a = 目标; };
 
   for (const p of decl.params || []) 分配(p.name, true);   // 参数在宿主那边也是可写的槽
 
@@ -300,11 +316,10 @@ const 编译函数 = (decl, 契约) => {
         // 形状：条件 → JMPF 假 → then 的值 → JMP 完 → 假: otherwise 的值 → 完:
         // 「没有 otherwise」时把 CONST null 放在假分支上，而不是放在 then 之后——
         // 放在 then 之后会让两个分支各留一个值，栈就错位了。
-        表达(n.condition);
-        const 假 = 发("假跳", -1);
+        const 假 = 条件跳(n.condition);
         if (n.then) { 进层(); 语句批(n.then.statements, true); 出层(); } else 发("常量", null);
         const 完 = 发("跳", -1);
-        码[假].a = 码.length;
+        回填(假, 码.length);
         if (n.otherwise) {
           if (n.otherwise.kind === "块") { 进层(); 语句批(n.otherwise.statements, true); 出层(); }
           else 表达(n.otherwise);
@@ -319,12 +334,11 @@ const 编译函数 = (decl, 契约) => {
         // 入口那段摆在 头 之前 —— 跳回去的是条件求值，而入口只该跑一次。
         编循环不变(n.invariant);
         const 头 = 码.length;
-        表达(n.condition);
-        const 出 = 发("假跳", -1);
+        const 出 = 条件跳(n.condition);
         if (n.body) { 进层(); 语句批(n.body.statements, false); 出层(); }
         编循环不变(n.invariant);
         发("跳", 头);
-        码[出].a = 码.length;
+        回填(出, 码.length);
         发("常量", null);        // while 的值是 null，与宿主一致
         return;
       }
@@ -394,11 +408,10 @@ const 编译函数 = (decl, 契约) => {
   // 不补 常量 null、分支不留值 → 外层既不产那个值、也不发 弃。值位置（块最后一条
   // 且块要值）仍走上面的 表达 case "若"。
   const 编若语句 = (n) => {
-    表达(n.condition);
-    const 假 = 发("假跳", -1);
+    const 假 = 条件跳(n.condition);
     if (n.then) { 进层(); 语句批(n.then.statements, false); 出层(); }
     const 完 = 发("跳", -1);
-    码[假].a = 码.length;
+    回填(假, 码.length);
     if (n.otherwise) {
       if (n.otherwise.kind === "块") { 进层(); 语句批(n.otherwise.statements, false); 出层(); }
       else if (n.otherwise.kind === "若") 编若语句(n.otherwise);
@@ -411,12 +424,11 @@ const 编译函数 = (decl, 契约) => {
   const 编当语句 = (n) => {
     编循环不变(n.invariant);
     const 头 = 码.length;
-    表达(n.condition);
-    const 出 = 发("假跳", -1);
+    const 出 = 条件跳(n.condition);
     if (n.body) { 进层(); 语句批(n.body.statements, false); 出层(); }
     编循环不变(n.invariant);
     发("跳", 头);
-    码[出].a = 码.length;
+    回填(出, 码.length);
   };
 
   // 自增/自减的识别（2027-01-02 底层优先·指令集）：语句位置的 x = x + 1 与

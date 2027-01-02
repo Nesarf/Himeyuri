@@ -261,6 +261,14 @@ export class 虚拟机 {
         case "小等立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(数.有序(a, b) && this.比(a, b) <= 0); pc++; break; }
         case "大立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(this.比(a, b) > 0); pc++; break; }
         case "大等立": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; 压(数.有序(a, b) && this.比(a, b) >= 0); pc++; break; }
+        // 槽与字面量比较跳（2027-01-02 底层优先·指令集续二）：比较不成立就跳到 .c（假跳那一边），
+        // 成立往下走，不压栈。语义照上面六条「…立」。
+        case "等立跳": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; if (!this.相等(a, b)) pc = 指令.c; else pc++; break; }
+        case "不等立跳": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; if (this.相等(a, b)) pc = 指令.c; else pc++; break; }
+        case "小立跳": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; if (!(this.比(a, b) < 0)) pc = 指令.c; else pc++; break; }
+        case "小等立跳": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; if (!(数.有序(a, b) && this.比(a, b) <= 0)) pc = 指令.c; else pc++; break; }
+        case "大立跳": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; if (!(this.比(a, b) > 0)) pc = 指令.c; else pc++; break; }
+        case "大等立跳": { const a = 帧.槽[指令.a].v; const b = this.码元串 && typeof 指令.b === "string" ? 收进来(this.文, 指令.b) : 指令.b; if (!(数.有序(a, b) && this.比(a, b) >= 0)) pc = 指令.c; else pc++; break; }
         case "跳": pc = 指令.a; break;
         case "假跳": if (!真(弹(), this.文)) pc = 指令.a; else pc++; break;
         case "真跳": if (真(弹(), this.文)) pc = 指令.a; else pc++; break;

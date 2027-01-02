@@ -172,6 +172,24 @@ test/*.mjs 那 14850 行不计入，因为验收是验收，不是产品的一�
             对调 bug 修好）；compile-diff 21 样本 0 差、self-vm-compile 16 过；bytecode 23、
             opcodes 6、code-file 18、c-vm 93、rust-host 203、hmyr-cli 37、vm-run 33、
             vm-engine 57 过。见 PLAN vm-self。）
+            同日再续（底层优先·指令集续二：槽与字面量比较跳六条「…立跳」）：码表末尾再追加
+            42 等立跳、43 不等立跳、44 小立跳、45 小等立跳、46 大立跳、47 大等立跳（立即数新形状
+            槽值跳：u16 槽号 + u32 目标 + 值，形 9 / src/code-file 的 slotjump）；两个编译器在
+            「若/当 的条件是左局部槽名、右 int 或 string 字面量的比较」时把「…立」+ 假跳 合成一条
+            （JS 条件跳 / 自举 编条件跳 + 填跳），比较不成立就跳到目标、成立往下走，不压栈；
+            三台字节码机 + Rust 宿主都认新形状；C 的 HMYR_OPSMAP 表 42→48 —— 顺带修了上一轮
+            漏改的 36→42（等立等六条此前被静默排除、分布偏小）；vm.hmoca 形状/操作名表 42→48、
+            pack 操作码表 48。重编：pack.hmoks 199 函数、12,633 指令、74,924 字节
+            （原 196/12,660/73,507，+比较跳码/编条件跳/填跳），run.hmoks 223/15,021/98,638
+            （原 223/15,287/98,904），vm.hmoks 62/5,890/37,883（原 62/5,965/37,428），种子 74,924
+            （= pack.hmoks），vm/pack_seed.h 6,261 行；loop-small 23 指令/152 字节→21 指令/150 字节；
+            HMYR_OPSMAP（loop-small 20k）总额 9,110,974→6,930,542（-23.9%），等立跳 1,880,260（27.1%）
+            居首、取 1,802,237（26.0%）；loop 200k .hmoks 自举 VM 0.68→0.55 s（C 0.020 s，约 28 倍），
+            源码入口 0.692→0.566 s（C 0.031 s，约 18 倍）；bench 自举链 ops hello 8,935,420→8,690,936
+            （-2.7%）、vm-hands 54,043,622→50,408,607（-6.7%）（0.50 / 3.38 s 三次中位）；三台引擎
+            s-geq2/s-ge/s-nn-ge/s-le9/s-eq/s-num-and/s-while/s-valif/s-branches/s-str-fold 同答案；
+            compile-diff 21 样本 0 差、self-vm-compile 16 过；hmyr-compiler 31、c-vm 93、rust-host 203、
+            hmyr-cli 37、vm-run 33、vm-engine 57 过。见 PLAN vm-self。）
 
     第四段  收尾：src/ 与 vm/ 只剩宿主口。那时比例才是接近百分之百，
             而剩下的几千行要写清「为什么它们必须留在宿主上」。

@@ -95,6 +95,9 @@ if (用JS落盘) {
         if (i.op === "记录") 指令.a = Array.from(i.a || []);
         else if (i.a !== undefined) 指令.a = 转值(i.a);
         if (i.b !== undefined) 指令.b = i.b;
+          // 42..47「…立跳」的第三个立即数（跳转目标）也在这条路上——漏了它，编出来的
+          // 「…立跳」在运行期 pc 变成 undefined，报的是 HMYR-行-010 这种看着不相干的错。
+          if (i.c !== undefined) 指令.c = i.c;
         return 指令;
       }),
     });
