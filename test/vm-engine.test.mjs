@@ -309,22 +309,36 @@ if (!有编译器) {
       }
     }
 
-    console.log("十、线程内置：自举 VM 还没做，这是它自己明说的边界");
+    console.log("十、线程内置：自举 VM 转手给宿主的线程");
     {
       const 线程源 = path.join(临, "threadsprog.hmoca");
       fs.writeFileSync(线程源, [
         "函数 main() -> Int 效果串(thread) {",
-        "  定 手 = thr_spawn(\"(fn work() -> Int { 1 })\", \"work\")",
+        "  定 手 = thr_spawn(\"(fn work() -> Int { return 1 })\", \"work\")",
         "  定 果 = thr_join(手, 5000)",
+        "  print(str(果) + chr(10))",
         "  返回 0",
         "}",
         "",
       ].join("\n"), "utf8");
       const 直 = 跑([线程源], false);
       const 借 = 跑([线程源], true);
-      ok("C 那台自己跑线程样例是通的（返 0）", 直.码 === 0, JSON.stringify(直));
-      ok("自举 VM 里 thr_spawn 还不认（返 1、说「还不认这个内置：thr_spawn」）",
-         借.码 === 1 && 借.错.includes("还不认这个内置：thr_spawn"), JSON.stringify(借));
+      ok("C 那台自己跑线程样例：打印 1、返 0", 直.码 === 0 && 直.出 === "1\n", JSON.stringify(直));
+      ok("自举 VM 里 thr_spawn 与 thr_join 转手给宿主：同输出同码",
+         借.码 === 直.码 && 借.出 === 直.出, JSON.stringify(借));
+      const 数源 = path.join(临, "thrcount.hmoca");
+      fs.writeFileSync(数源, [
+        "函数 main() -> Int 效果串(thread) {",
+        "  print(str(thr_count()) + chr(10))",
+        "  返回 0",
+        "}",
+        "",
+      ].join("\n"), "utf8");
+      const 直数 = 跑([数源], false);
+      const 借数 = 跑([数源], true);
+      ok("thr_count 也转手：两边都打印 0、返 0",
+         直数.码 === 0 && 直数.出 === "0\n" && 借数.码 === 直数.码 && 借数.出 === 直数.出,
+         JSON.stringify({ 直数, 借数 }));
     }
   }
   try { fs.rmSync(临, { recursive: true, force: true }); } catch { /* Windows 上偶尔还被占着 */ }
