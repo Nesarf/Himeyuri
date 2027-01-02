@@ -383,6 +383,35 @@ const 编译函数 = (decl, 契约) => {
     发("取", 返槽);
   };
 
+  // 无值版 if：语句位置用（2027-01-02 第四批：语句位置的 若 不再产一个值再 弃）。
+  // 不补 常量 null、分支不留值 → 外层既不产那个值、也不发 弃。值位置（块最后一条
+  // 且块要值）仍走上面的 表达 case "若"。
+  const 编若语句 = (n) => {
+    表达(n.condition);
+    const 假 = 发("假跳", -1);
+    if (n.then) { 进层(); 语句批(n.then.statements, false); 出层(); }
+    const 完 = 发("跳", -1);
+    码[假].a = 码.length;
+    if (n.otherwise) {
+      if (n.otherwise.kind === "块") { 进层(); 语句批(n.otherwise.statements, false); 出层(); }
+      else if (n.otherwise.kind === "若") 编若语句(n.otherwise);
+      else if (n.otherwise.kind === "当") 编当语句(n.otherwise);
+      else { 表达(n.otherwise); 发("弃"); }
+    }
+    码[完].a = 码.length;
+  };
+  // 无值版 while：不补 常量 null（那是 当 作为值时的结果）。
+  const 编当语句 = (n) => {
+    编循环不变(n.invariant);
+    const 头 = 码.length;
+    表达(n.condition);
+    const 出 = 发("假跳", -1);
+    if (n.body) { 进层(); 语句批(n.body.statements, false); 出层(); }
+    编循环不变(n.invariant);
+    发("跳", 头);
+    码[出].a = 码.length;
+  };
+
   // ---- 语句：默认不往栈上留东西；留值 = true 时，最后一条表达式语句的值留在栈上 ----
   //
   // 「块作为表达式」是这门语言的一个真实形状：if 与 while 有值，于是它们的分支块
@@ -414,6 +443,9 @@ const 编译函数 = (decl, 契约) => {
         return;
       }
       case "表达式语句":
+        // 语句位置的 若 / 当：值本就丢掉，走无值版（不再产一个值再 弃）。
+        if (!留值 && s.expr && s.expr.kind === "若") { 编若语句(s.expr); return; }
+        if (!留值 && s.expr && s.expr.kind === "当") { 编当语句(s.expr); return; }
         表达(s.expr);
         if (!留值) 发("弃");
         return;
