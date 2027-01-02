@@ -82,9 +82,10 @@ console.log("二、它读进来自举那一层：六份，两百二十七条声�
   // 2026-12-31 种子对齐：paths.hmoca 加了 斜路（Windows 反斜杠归一，见 解析路）—— 235。
   // 2027-01-02 提速：lex 的 read_punct_two 并入 read_punct —— 234。
   // 同日再改：攒 内联到 tokenize 与 补位置 后删去 —— 233。
+  // 2027-01-02 第五批：lex 的 is_alpha、is_ident_start、is_ident_char 内联删去 —— 230。
   // （这里的六份是 self/run.hmoca 那棵树的六份，也就是 lex、chain、stmt、body、eval、run，
   // 而不是种子链那六份。）
-  ok("两百三十三条声明", 声明 === 233, String(声明));
+  ok("两百三十条声明", 声明 === 230, String(声明));
 }
 
 console.log("三、求值不在 Stage 0 里（两份账都不在）");

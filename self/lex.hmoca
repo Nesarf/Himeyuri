@@ -29,31 +29,17 @@
   返回 in_set(ch, set, i + 1)
 }
 
-函数 is_alpha(c: String) -> Bool {
-  // 字母的判定交给宿主：它已经有 Unicode 的属性表，而语言自己带一份副本只会与它渐渐分叉。
-  // 这一步是「用母语写这门语言」的前提——中文、日文、谚文的名字在词法里得先算一个标识符。
-  返回 is_letter(c)
-}
+// 2027-01-02 第五批：is_alpha、is_ident_start、is_ident_char 三个函数删去了 ——
+// 调用点只剩 tokenize 与 read_ident 各一处，内联成 is_letter / is_mark / is_digit
+// 之后没有别的调用者（deadcode 那条会点名它们）；词法层的函数数 29 → 26。
 
 // 公开 是给 run.hmoca 用的：是包名字 要判「首字符不是数字」，而那是字符分类这件事
 // 该留在词法这一层（2026-11-02）。
 公开 函数 is_digit(c: String) -> Bool {
   // 原来的 in_set(c, digits(), 0) 每判一个字符一次 digits()、至多十层递归；
-  // 2027-01-02 第二批先换成 len + ord 区间，第三批再去掉 ord 的内置调用 ——
-  // 单字符的 '0'..'9' 在字符串比较里正好是一段连续区间。
-  若 len(c) != 1 { 返回 假 }
+  // 2027-01-02 第二批换成 len + ord 区间，第三批去掉 ord，第五批去掉 len 检查 ——
+  // 调用点一律传 s[i] 或 c（单个字符），'0'..'9' 在字符串比较里是一段连续区间。
   返回 c >= "0" && c <= "9"
-}
-
-函数 is_ident_start(c: String) -> Bool {
-  // 字母由宿主判定，下划线是标识符自己的字符（\p{L} 并不包含它）。
-  返回 is_alpha(c) || c == "_"
-}
-
-函数 is_ident_char(c: String) -> Bool {
-  // 组合记号也属于标识符：café 的两种写法都是同一个名字的候选。
-  // 归一不再「是下一步」—— tokenize 在产出标识符时已经调 nfc 了（2026-11-01 改）。
-  返回 is_alpha(c) || is_mark(c) || is_digit(c) || c == "_"
 }
 
 函数 is_space(c: String) -> Bool {
@@ -119,7 +105,8 @@
   定 长 = len(s)
   变 j = i
   当 j < 长 {
-    若 is_ident_char(s[j]) {
+    定 c = s[j]
+    若 is_letter(c) || is_mark(c) || is_digit(c) || c == "_" {
       j = j + 1
     } 否则 {
       返回 {next: j, text: acc + slice(s, i, j)}
@@ -158,8 +145,10 @@
     若 词 == "区" { 返回 "arena" }
     返回 词
    }
-  若 长 == 2 {
+   若 长 == 2 {
     若 词 == "返回" { 返回 "return" }
+    若 词 == "函数" { 返回 "fn" }
+    若 词 == "公开" { 返回 "pub" }
     若 词 == "引入" { 返回 "import" }
     若 词 == "否则" { 返回 "else" }
     若 词 == "常量" { 返回 "const" }
@@ -169,8 +158,6 @@
     若 词 == "要求" { 返回 "requires" }
     若 词 == "保证" { 返回 "ensures" }
     若 词 == "效果" { 返回 "effect" }
-    若 词 == "函数" { 返回 "fn" }
-    若 词 == "公开" { 返回 "pub" }
     若 词 == "类型" { 返回 "type" }
     返回 词
   }
@@ -281,10 +268,10 @@
 // 跳过空白、注释，以及（只在不保留换行时）换行本身。
 // 这一点很要紧：若让 tokenize 逐个消费换行，每一行都会多占一层递归，
 // 一百行的片段就会顶到调用深度上限——同一条边界测试正是这样被撞出来的。
-函数 skip_trivia(s: String, i: Int, keep_lines: Bool) -> Int {
+函数 skip_trivia(s: String, i: Int, 长: Int, keep_lines: Bool) -> Int {
   // 与 skip_to_eol 同一条理由：主循环每读一个 token 就调一次，逐字符递归的
-  // 每次都要再进一层函数。
-  定 长 = len(s)
+  // 每次都要再进一层函数。第五批：长 由调用者传（tokenize 已经有 len(s)），
+  // 这里不再每次调用取一次 len(s)。
   变 j = i
   当 j < 长 {
     定 c = s[j]
@@ -363,7 +350,7 @@
   变 段数 = len(收)
   变 i0 = at
   当 真 {
-    定 i = skip_trivia(s, i0, keep_lines)
+    定 i = skip_trivia(s, i0, 长, keep_lines)
     若 i >= 长 { 返回 {段册: 册, 段: 收} }
     定 c = s[i]
     若 c == "\n" {
@@ -387,7 +374,7 @@
         段数 = 0
       }
       i0 = raw.next
-    } 否则 若 is_ident_start(c) {
+    } 否则 若 is_letter(c) || c == "_" {
       定 got = read_ident(s, i, "")
       收 = 收 + ({kind: "ident", text: 关键字归一(nfc(got.text)), at: i},)
       段数 = 段数 + 1
