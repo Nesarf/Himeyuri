@@ -353,37 +353,29 @@
     定 i = skip_trivia(s, i0, 长, keep_lines)
     若 i >= 长 { 返回 {段册: 册, 段: 收} }
     定 c = s[i]
-    若 c == "\n" {
-      // 到这里只能是「保留换行」，不保留的情形已在上面被吃掉
-      收 = 收 + ({kind: "newline", text: "\n", at: i},)
-      段数 = 段数 + 1
-      若 段数 >= 128 {
-        册 = 册 + (收,)
-        收 = ()
-        段数 = 0
+    若 is_letter(c) || c == "_" {
+      若 (c == "r" || c == "R") && i + 1 < 长 && s[i + 1] == "\"" {
+        // r"..." 是一个字符串，不是「标识符 r 加一个字符串」
+        定 raw = read_string(s, i + 2, "")
+        收 = 收 + ({kind: "string", text: raw.text, at: i},)
+        段数 = 段数 + 1
+        若 段数 >= 128 {
+          册 = 册 + (收,)
+          收 = ()
+          段数 = 0
+        }
+        i0 = raw.next
+      } 否则 {
+        定 got = read_ident(s, i, "")
+        收 = 收 + ({kind: "ident", text: 关键字归一(nfc(got.text)), at: i},)
+        段数 = 段数 + 1
+        若 段数 >= 128 {
+          册 = 册 + (收,)
+          收 = ()
+          段数 = 0
+        }
+        i0 = got.next
       }
-      i0 = i + 1
-    } 否则 若 (c == "r" || c == "R") && i + 1 < 长 && s[i + 1] == "\"" {
-      // r"..." 是一个字符串，不是「标识符 r 加一个字符串」
-      定 raw = read_string(s, i + 2, "")
-      收 = 收 + ({kind: "string", text: raw.text, at: i},)
-      段数 = 段数 + 1
-      若 段数 >= 128 {
-        册 = 册 + (收,)
-        收 = ()
-        段数 = 0
-      }
-      i0 = raw.next
-    } 否则 若 is_letter(c) || c == "_" {
-      定 got = read_ident(s, i, "")
-      收 = 收 + ({kind: "ident", text: 关键字归一(nfc(got.text)), at: i},)
-      段数 = 段数 + 1
-      若 段数 >= 128 {
-        册 = 册 + (收,)
-        收 = ()
-        段数 = 0
-      }
-      i0 = got.next
     } 否则 若 is_digit(c) {
       若 c == "0" && i + 1 < 长 && (s[i + 1] == "x" || s[i + 1] == "X" || s[i + 1] == "b" || s[i + 1] == "B" || s[i + 1] == "o" || s[i + 1] == "O") {
         定 based = read_based(s, i + 2, slice(s, i, i + 2))
@@ -416,6 +408,16 @@
         段数 = 0
       }
       i0 = got.next
+    } 否则 若 c == "\n" {
+      // 到这里只能是「保留换行」，不保留的情形已在上面被吃掉
+      收 = 收 + ({kind: "newline", text: "\n", at: i},)
+      段数 = 段数 + 1
+      若 段数 >= 128 {
+        册 = 册 + (收,)
+        收 = ()
+        段数 = 0
+      }
+      i0 = i + 1
     } 否则 {
       定 got = read_punct(s, i)
       收 = 收 + ({kind: "punct", text: got.text, at: i},)

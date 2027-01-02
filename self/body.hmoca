@@ -8,20 +8,18 @@
 // 深度先算好：外层「一条语句一层」（层数等于语句数），而收集一条语句时最多占「这一条自己的 token 数」
 // 那么多层。两者相加而不是相乘，所以一段百来行的体不会碰到调用深度上限。
 
-公开 函数 is_punct(t: Int, ch: String) -> Bool {
-  返回 t.kind == "punct" && t.text == ch
-}
+// 2027-01-02 第六批：is_punct 删去 —— 调用点全部内联成「ARG.kind == "punct" && ARG.text == 参数」。
 
 // 跳过一个配对的组：( … )、{ … }、< … >。
 // 交回配对的右括号之后那一个位置；不配对就一路到底。
 函数 skip_group(tokens: Int, i: Int, 开: String, 闭: String) -> Int {
   若 i >= len(tokens) { 返回 i }
-  若 !is_punct(tokens[i], 开) { 返回 i }
+  若 !(tokens[i].kind == "punct" && tokens[i].text == 开) { 返回 i }
   变 深 = 0
   变 k = i
   当 k < len(tokens) {
-    若 is_punct(tokens[k], 开) { 深 = 深 + 1 }
-    若 is_punct(tokens[k], 闭) {
+    若 tokens[k].kind == "punct" && tokens[k].text == 开 { 深 = 深 + 1 }
+    若 tokens[k].kind == "punct" && tokens[k].text == 闭 {
       深 = 深 - 1
       若 深 == 0 { 返回 k + 1 }
     }
@@ -34,19 +32,19 @@
 // 记录类型那种花括号是这一条存在的理由 —— 把它当成函数体的开括号，
 // 函数体就会变成「next: Int, text: String」那么一串。
 函数 顺带问号(tokens: Int, k: Int) -> Int {
-  若 k < len(tokens) && is_punct(tokens[k], "?") { 返回 k + 1 }
+  若 k < len(tokens) && tokens[k].kind == "punct" && tokens[k].text == "?" { 返回 k + 1 }
   返回 k
 }
 
 函数 skip_type(tokens: Int, i: Int) -> Int {
   若 i >= len(tokens) { 返回 i }
   定 t = tokens[i]
-  若 is_punct(t, "{") { 返回 顺带问号(tokens, skip_group(tokens, i, "{", "}")) }
-  若 is_punct(t, "(") { 返回 顺带问号(tokens, skip_group(tokens, i, "(", ")")) }
-  若 is_punct(t, "<") { 返回 顺带问号(tokens, skip_group(tokens, i, "<", ">")) }
+  若 t.kind == "punct" && t.text == "{" { 返回 顺带问号(tokens, skip_group(tokens, i, "{", "}")) }
+  若 t.kind == "punct" && t.text == "(" { 返回 顺带问号(tokens, skip_group(tokens, i, "(", ")")) }
+  若 t.kind == "punct" && t.text == "<" { 返回 顺带问号(tokens, skip_group(tokens, i, "<", ">")) }
   若 t.kind != "ident" { 返回 i }
   变 k = i + 1
-  若 k < len(tokens) && is_punct(tokens[k], "<") { k = skip_group(tokens, k, "<", ">") }
+  若 k < len(tokens) && tokens[k].kind == "punct" && tokens[k].text == "<" { k = skip_group(tokens, k, "<", ">") }
   返回 顺带问号(tokens, k)
 }
 
@@ -59,11 +57,11 @@
   变 k = i
   当 k < len(tokens) {
     定 t = tokens[k]
-    若 is_punct(t, "{") { 返回 k }
-    若 is_punct(t, "(") {
+    若 t.kind == "punct" && t.text == "{" { 返回 k }
+    若 t.kind == "punct" && t.text == "(" {
       k = skip_group(tokens, k, "(", ")")
     } 否则 {
-      若 is_punct(t, "->") {
+      若 t.kind == "punct" && t.text == "->" {
         k = skip_type(tokens, k + 1)
       } 否则 {
         k = k + 1

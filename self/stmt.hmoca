@@ -64,7 +64,7 @@
   定 got = from_here(tokens, i)
   // 赋值是语句而不是表达式：形状是「裸名字 = 表达式」。
   // 词法把 = 与 == 留成不同的 token，所以比较不会被误读成赋值。
-  若 got.node.kind == "名" && got.next < len(tokens) && is_punct(tokens[got.next], "=") {
+  若 got.node.kind == "名" && got.next < len(tokens) && tokens[got.next].kind == "punct" && tokens[got.next].text == "=" {
     定 value = from_here(tokens, got.next + 1)
     返回 {node: {kind: "赋值", name: got.node.text, value: value.node, line: got.node.line, column: got.node.column}, next: value.next}
   }
@@ -82,7 +82,7 @@
 函数 block(tokens: Int, i: Int) {
   定 at = skip_newlines(tokens, i)
   若 at >= len(tokens) { 返回 {list: (), next: at} }
-  若 is_punct(tokens[at], "}") { 返回 {list: (), next: at + 1} }
+  若 tokens[at].kind == "punct" && tokens[at].text == "}" { 返回 {list: (), next: at + 1} }
   定 one = statement(tokens, at)
   定 rest = block(tokens, one.next)
   返回 {list: (one.node,) + rest.list, next: rest.next}
@@ -96,7 +96,7 @@
   若 i > 0 { 位 = tokens[i - 1] }
   定 cond = from_here(tokens, i)
   定 at = skip_newlines(tokens, cond.next)
-  若 at >= len(tokens) || !is_punct(tokens[at], "{") {
+  若 at >= len(tokens) || !(tokens[at].kind == "punct" && tokens[at].text == "{") {
     返回 {node: {kind: "误", text: "if", line: 位.line, column: 位.column}, next: at}
   }
   定 then = block(tokens, at + 1)
@@ -104,7 +104,7 @@
   变 next = skip_newlines(tokens, then.next)
   若 next < len(tokens) && is_word(tokens[next], "else") {
     定 e = skip_newlines(tokens, next + 1)
-    若 e < len(tokens) && is_punct(tokens[e], "{") {
+    若 e < len(tokens) && tokens[e].kind == "punct" && tokens[e].text == "{" {
       定 other = block(tokens, e + 1)
       otherwise = other.list
       next = other.next
@@ -140,7 +140,7 @@
     }
   }
   定 at = skip_newlines(tokens, 后)
-  若 at >= len(tokens) || !is_punct(tokens[at], "{") {
+  若 at >= len(tokens) || !(tokens[at].kind == "punct" && tokens[at].text == "{") {
     返回 {node: {kind: "误", text: "while", line: 位.line, column: 位.column}, next: at}
   }
   定 body = block(tokens, at + 1)
